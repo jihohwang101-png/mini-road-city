@@ -522,9 +522,21 @@ function drawParkingBays(){
   const accesses=accessCells(b);if(!accesses.length)return;
   const p=accesses[0],cx=ox+(p.x+.5)*cell,cy=oy+(p.y+.5)*cell;
   const bx=ox+b.x*cell,by=oy+b.y*cell,bw=b.w*cell,bh=b.h*cell;
-  ctx.save();ctx.strokeStyle='#fffdf0';ctx.lineWidth=Math.max(1.5,cell*.045);ctx.lineCap='round';
-  if(p.y<b.y||p.y>=b.y+b.h){const yy=p.y<b.y?by+cell*.07:by+bh-cell*.07;ctx.beginPath();ctx.moveTo(cx-cell*.19,yy);ctx.lineTo(cx+cell*.19,yy);ctx.stroke()}
-  else{const xx=p.x<b.x?bx+cell*.07:bx+bw-cell*.07;ctx.beginPath();ctx.moveTo(xx,cy-cell*.19);ctx.lineTo(xx,cy+cell*.19);ctx.stroke()}
+  // A clearly visible single parking bay on the road tile touching the destination.
+  const horizontal=p.y<b.y||p.y>=b.y+b.h;
+  ctx.save();
+  ctx.translate(cx,cy);
+  ctx.fillStyle='#d9d0bd';rounded(-cell*.31,-cell*.22,cell*.62,cell*.44,cell*.09,'#e8dfcc');
+  ctx.strokeStyle='#fffdf3';ctx.lineWidth=Math.max(1.5,cell*.035);
+  ctx.setLineDash([]);
+  if(horizontal){
+   ctx.beginPath();ctx.moveTo(-cell*.29,-cell*.23);ctx.lineTo(cell*.29,-cell*.23);ctx.moveTo(-cell*.29,cell*.23);ctx.lineTo(cell*.29,cell*.23);ctx.stroke();
+   // Stop line toward the building.
+   ctx.beginPath();ctx.moveTo(-cell*.29,p.y<b.y?cell*.20:-cell*.20);ctx.lineTo(cell*.29,p.y<b.y?cell*.20:-cell*.20);ctx.stroke();
+  }else{
+   ctx.beginPath();ctx.moveTo(-cell*.23,-cell*.29);ctx.lineTo(-cell*.23,cell*.29);ctx.moveTo(cell*.23,-cell*.29);ctx.lineTo(cell*.23,cell*.29);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(p.x<b.x?cell*.20:-cell*.20,-cell*.29);ctx.lineTo(p.x<b.x?cell*.20:-cell*.20,cell*.29);ctx.stroke();
+  }
   ctx.restore();
  });
 }
@@ -584,10 +596,11 @@ function drawCars(){
   const a=c.path[c.i],b=c.path[c.i+1];if(!a)return;
   let x=a.x,y=a.y;
   if(b){x=a.x+(b.x-a.x)*c.t;y=a.y+(b.y-a.y)*c.t}
-  const px=ox+(x+.5)*cell,py=oy+(y+.5)*cell;
+  let px=ox+(x+.5)*cell,py=oy+(y+.5)*cell;
   let ang=c.angle;
-  // Narrow two-way lanes: opposing cars sit side-by-side with clearance at junctions.
-  if(b){const dx=b.x-a.x,dy=b.y-a.y;const sideX=-dy,sideY=dx;const lx=px+sideX*cell*.115,ly=py+sideY*cell*.115;ctx.save();ctx.translate(lx,ly)}
+  // Parked vehicles sit centered inside the marked bay beside the destination.
+  if(c.state==='parked'){ctx.save();ctx.translate(px,py)}
+  else if(b){const dx=b.x-a.x,dy=b.y-a.y;const sideX=-dy,sideY=dx;const lx=px+sideX*cell*.115,ly=py+sideY*cell*.115;ctx.save();ctx.translate(lx,ly)}
   else ctx.save();
   ctx.rotate(ang);
   // Compact top-down vehicle footprint leaves room for two cars across one road.
