@@ -235,9 +235,16 @@ function matchingDest(home){return buildings.find(b=>b.type==='dest'&&b.colorInd
 function spawnCar(home,dest){
  const path=bestRoute(home,dest);
  if(!path||path.length<2)return false;
- const first=path[0],second=path[1];
+ const first=path[0],second=path[1],last=path[path.length-1];
  const initialAngle=Math.atan2(second.y-first.y,second.x-first.x);
- const c={id:nextId++,homeId:home.id,destId:dest.id,color:home.color,colorIndex:home.colorIndex,path,i:0,t:0,angle:initialAngle,baseSpeed:2.15,motorwaySpeed:4.2,turnSpeed:3.6,followDistance:.72,velocity:0,waitTimer:0,state:'outbound',parkTimer:0,done:false};
+ dest.parkingCell={x:last.x,y:last.y};
+ const c={
+  id:nextId++,homeId:home.id,destId:dest.id,color:home.color,colorIndex:home.colorIndex,
+  path,i:0,t:0,x:first.x,y:first.y,angle:initialAngle,
+  cruiseSpeed:2.15,motorwaySpeed:4.2,accel:3.4,normalDecel:4.8,emergencyDecel:15,
+  maxTurnRate:3.8,turnRadius:.085,followDistance:.72,stopBuffer:.16,
+  velocity:0,waitTimer:0,state:'outbound',phase:'cruise',phaseTimer:0,done:false
+ };
  cars.push(c);return true;
 }
 function spawnExtraPair(){
@@ -279,63 +286,152 @@ function rerouteCar(car){
  if(best&&best.length>1){car.path=best;car.i=0;car.t=0;return true}
  return false;
 }
+function angleDifference(target,current){
+ return ((target-current+Math.PI*3)%(Math.PI*2))-Math.PI;
+}
+function steerVehicle(car,targetAngle,dt){
+ let diff=angleDifference(targetAngle,car.angle);
+ if(Math.abs(diff)<.03){car.angle=targetAngle;return}
+ const maxStep=(car.maxTurnRate||3.8)*dt;
+ car.angle+=Math.sign(diff)*Math.min(Math.abs(diff),maxStep);
+}
 function finishDestinationStop(car){
+ const last=car.path[car.path.length-1];
+ if(!last)return;
+ car.x=last.x;car.y=last.y;
+ car.parkCell={x:last.x,y:last.y};
+ car.parkAngle=car.angle;
+ car.velocity=0;car.phase='park-align';car.phaseTimer=.22;car.state='parkAlign';
+}
+function collectDestinationPin(car){
+ if(car.collected)return;
  const dest=buildings.find(b=>b.id===car.destId);
  if(dest&&dest.pins>0){dest.pins--;score+=10;if(dest.pins<=dest.cap)dest.warning=null}
- car.state='parked';car.parkTimer=3;car.velocity=0;
- const current=car.path[car.path.length-1],before=car.path[car.path.length-2];
- if(before&&current)car.angle=Math.atan2(current.y-before.y,current.x-before.x);
+ car.collected=true;
+}
+function beginExitTurn(car){
+ car.state='exitTurn';car.phase='exit-turn';car.phaseTimer=0;
+ car.turnStartAngle=car.angle;car.turnElapsed=0;car.turnDuration=1.05;
+ car.turnStartX=car.x;car.turnStartY=car.y;
+ car.turnRadius=.085;
 }
 function updateCars(dt){
  cars.forEach(car=>{
-  if(car.state==='parked'){
-   car.parkTimer-=dt;
-   if(car.parkTimer<=0){
-    const a=car.path[car.path.length-1],b=car.path[car.path.length-2];
-    car.turnTargetAngle=a&&b?Math.atan2(b.y-a.y,b.x-a.x):car.angle+Math.PI;
-    car.turnTimer=.65;car.state='turning';
+  // Parking approach alignment: settle in the marked bay and align with the incoming lane.
+  if(car.state==='parkAlign'){
+   car.x=car.parkCell.x;car.y=car.parkCell.y;
+   steerVehicle(car,car.parkAngle,dt);
+   car.phaseTimer-=dt;
+   if(car.phaseTimer<=0){car.angle=car.parkAngle;car.state='idle';car.phase='collect';car.phaseTimer=.34}
+   return;
+  }
+  // Brief stop for pin collection.
+  if(car.state==='idle'){
+   car.x=car.parkCell.x;car.y=car.parkCell.y;car.velocity=0;
+   collectDestinationPin(car);
+   car.phaseTimer-=dt;
+   if(car.phaseTimer<=0)beginExitTurn(car);
+   return;
+  }
+  // A small-radius half-circle turn, limited by maximum angular speed.
+  if(car.state==='exitTurn'){
+   car.turnElapsed+=dt;
+   const raw=Math.min(1,car.turnElapsed/car.turnDuration);
+   const eased=raw*raw*(3-2*raw),phi=Math.PI*eased;
+   const theta=car.turnStartAngle,R=car.turnRadius;
+   const centerX=car.turnStartX-Math.sin(theta)*R;
+   const centerY=car.turnStartY+Math.cos(theta)*R;
+   car.x=centerX+R*Math.sin(theta+phi);
+   car.y=centerY-R*Math.cos(theta+phi);
+   car.angle=theta+phi;
+   if(raw>=1){
+    car.mergeStartX=car.x;car.mergeStartY=car.y;
+    car.state='merge';car.phase='exit-merge';car.phaseTimer=.18;
    }
    return;
   }
-  if(car.state==='turning'){
-   const diff=((car.turnTargetAngle-car.angle+Math.PI*3)%(Math.PI*2))-Math.PI;
-   const step=Math.min(Math.abs(diff),Math.PI/.65*dt);
-   car.angle+=Math.sign(diff)*step;car.turnTimer-=dt;
-   if(car.turnTimer<=0||Math.abs(diff)<.025){
-    car.angle=car.turnTargetAngle;car.path=car.path.slice().reverse();car.i=0;car.t=0;car.state='returning';car.destId=car.homeId;car.velocity=0;
+  // Merge from the small turning arc back onto the reversed road path.
+  if(car.state==='merge'){
+   car.phaseTimer-=dt;
+   const t=1-Math.max(0,car.phaseTimer)/.18;
+   car.x=car.mergeStartX+(car.parkCell.x-car.mergeStartX)*Math.min(1,t);
+   car.y=car.mergeStartY+(car.parkCell.y-car.mergeStartY)*Math.min(1,t);
+   if(car.phaseTimer<=0){
+    car.x=car.parkCell.x;car.y=car.parkCell.y;
+    car.path=car.path.slice().reverse();car.i=0;car.t=0;
+    car.state='returning';car.phase='cruise';car.destId=car.homeId;
+    car.velocity=0;car.collected=false;
    }
    return;
   }
   if(!car.path[car.i+1]){
-   if(car.state==='outbound'){finishDestinationStop(car);return}
-   car.done=true;return;
+   if(car.state==='outbound')finishDestinationStop(car);
+   else car.done=true;
+   return;
   }
   const next=car.path[car.i+1],cur=car.path[car.i];
-  if(!hasRoad(next.x,next.y)&&!motorwayBetween(cur,next)){if(!rerouteCar(car)){car.velocity=Math.max(0,car.velocity-dt*7);return}}
+  // If the road ahead was removed, brake and look for a new connected route.
+  if(!hasRoad(next.x,next.y)&&!motorwayBetween(cur,next)){
+   if(!rerouteCar(car)){
+    car.velocity=Math.max(0,car.velocity-(car.emergencyDecel||15)*dt);
+    car.phase='waiting-for-road';
+    return;
+   }
+   car.phase='rerouted';
+  }
   const targetAngle=Math.atan2(next.y-cur.y,next.x-cur.x);
-  let angleDiff=((targetAngle-car.angle+Math.PI*3)%(Math.PI*2))-Math.PI;
-  const turnAmount=Math.min(Math.abs(angleDiff),car.turnSpeed*dt);
-  car.angle+=Math.sign(angleDiff)*turnAmount;
-  const cornerFactor=Math.max(.58,1-Math.abs(angleDiff)/Math.PI*.38);
-  const fast=motorwayBetween(cur,next),onRoundabout=roundabouts.has(key(cur.x,cur.y))||roundabouts.has(key(next.x,next.y));
-  const maxSpeed=(fast?car.motorwaySpeed:car.baseSpeed)*cornerFactor*(onRoundabout?.78:1);
-  let gap=Infinity;
+  const angleDiff=angleDifference(targetAngle,car.angle);
+  steerVehicle(car,targetAngle,dt);
+  const fast=motorwayBetween(cur,next);
+  const following=car.path[car.i+2];
+  const hasCorner=following&&((following.x-next.x)!==(next.x-cur.x)||(following.y-next.y)!==(next.y-cur.y));
+  const cornerFactor=hasCorner?.82:1;
+  let cruise= (fast?car.motorwaySpeed:car.cruiseSpeed)*cornerFactor;
+  let targetSpeed=cruise;
+  let braking=car.normalDecel;
+  const remaining=Math.max(0,1-car.t);
+  const finalApproach=car.state==='outbound'&&car.i===car.path.length-2;
+  if(finalApproach){
+   car.phase='approach';
+   // Ease down on the final approach but keep a crawl speed to reach the parking bay.
+   targetSpeed=Math.min(targetSpeed,Math.max(.58,Math.sqrt(2*car.normalDecel*remaining)));
+  }else car.phase='cruise';
+  let leaderGap=Infinity;
   cars.forEach(other=>{
-   if(other===car||other.done||other.state==='parked'||!other.path||!other.path[other.i])return;
-   const op=other.path[other.i],on=other.path[other.i+1];
-   if(op.x===next.x&&op.y===next.y)gap=Math.min(gap,Math.max(0,other.t-car.t)*.9);
-   else if(on&&on.x===next.x&&on.y===next.y)gap=Math.min(gap,Math.max(0,1-car.t+other.t)*.9);
+   if(other===car||other.done||other.state==='idle'||other.state==='parkAlign'||other.state==='exitTurn'||other.state==='merge'||!other.path||!other.path[other.i])return;
+   const oc=other.path[other.i],on=other.path[other.i+1];
+   let gap=Infinity;
+   if(oc.x===cur.x&&oc.y===cur.y&&on&&on.x===next.x&&on.y===next.y){
+    gap=other.t-car.t;
+   }else if(oc.x===next.x&&oc.y===next.y){
+    gap=(1-car.t)+(on?other.t:0);
+   }
+   if(gap>0)leaderGap=Math.min(leaderGap,gap);
   });
-  const closeAhead=gap<car.followDistance;
   const cellBlocked=occupiedCell(next.x,next.y,car);
   const signalBlocked=!isSignalAllowed(car,next);
-  const blocked=signalBlocked||(cellBlocked&&car.waitTimer<1.1);
-  if(cellBlocked)car.waitTimer=(car.waitTimer||0)+dt;else car.waitTimer=0;
-  // A brief deadlock escape: after waiting, let the vehicle enter if the signal permits.
-  let targetSpeed=blocked?0:maxSpeed;
-  if(closeAhead)targetSpeed=Math.min(targetSpeed,maxSpeed*Math.max(0,(gap-.12)/car.followDistance));
-  car.velocity+=(targetSpeed-car.velocity)*Math.min(1,dt*(blocked?9:4.2));
-  if(car.velocity<.025)car.velocity=0;
+  const blocked=cellBlocked||signalBlocked;
+  if(blocked){
+   car.phase='braking';
+   braking=car.emergencyDecel;
+   const distanceToStop=Math.max(0,remaining-car.stopBuffer);
+   targetSpeed=Math.min(targetSpeed,Math.sqrt(2*braking*distanceToStop));
+  }
+  if(leaderGap<car.followDistance){
+   car.phase='braking';
+   braking=car.emergencyDecel;
+   const safeGap=Math.max(0,leaderGap-car.stopBuffer);
+   targetSpeed=Math.min(targetSpeed,Math.sqrt(2*braking*safeGap));
+  }
+  // Constant-speed cruise, controlled acceleration, and stronger emergency braking.
+  if(targetSpeed<car.velocity)car.velocity=Math.max(targetSpeed,car.velocity-braking*dt);
+  else car.velocity=Math.min(targetSpeed,car.velocity+(car.accel||3.4)*dt);
+  if(blocked&&remaining<=car.stopBuffer+.006){car.velocity=0}
+  // Keep a following car behind its leader instead of allowing it to overlap.
+  if(leaderGap<car.stopBuffer&&car.velocity>0){
+   const sameEdge=car.path[car.i+1]&&cars.find(o=>o!==car&&o.path&&o.path[o.i]&&o.path[o.i].x===cur.x&&o.path[o.i].y===cur.y&&o.path[o.i+1]&&o.path[o.i+1].x===next.x&&o.path[o.i+1].y===next.y&&o.t>car.t);
+   if(sameEdge)car.t=Math.min(car.t,Math.max(0,sameEdge.t-car.stopBuffer));
+  }
   car.t+=car.velocity*dt;
   while(car.t>=1){car.t-=1;car.i++;if(!car.path[car.i+1])break}
   if(car.i>=car.path.length-1){
@@ -360,7 +456,7 @@ function updateSimulation(dt){
   h.spawnTimer-=dt;
   if(h.spawnTimer<=0){
    const dest=matchingDest(h);
-   const assigned=cars.filter(c=>c.destId===(dest&&dest.id)&&c.state==='outbound').length;
+   const assigned=cars.filter(c=>c.destId===(dest&&dest.id)&&['outbound','parkAlign','idle','exitTurn','merge'].includes(c.state)).length;
    if(dest&&dest.pins>assigned&&cars.length<12)spawnCar(h,dest);
    h.spawnTimer=Math.max(4.8,8.5-week*.12)+Math.random()*2.5;
   }
@@ -526,7 +622,7 @@ function drawRoads(){
 function drawParkingBays(){
  buildings.filter(b=>b.type==='dest').forEach(b=>{
   const accesses=accessCells(b);if(!accesses.length)return;
-  const p=accesses[0],cx=ox+(p.x+.5)*cell,cy=oy+(p.y+.5)*cell;
+  const p=b.parkingCell||accesses[0],cx=ox+(p.x+.5)*cell,cy=oy+(p.y+.5)*cell;
   const bx=ox+b.x*cell,by=oy+b.y*cell,bw=b.w*cell,bh=b.h*cell;
   // A clearly visible single parking bay on the road tile touching the destination.
   const horizontal=p.y<b.y||p.y>=b.y+b.h;
@@ -601,20 +697,20 @@ function drawCars(){
  cars.forEach(c=>{
   const a=c.path[c.i],b=c.path[c.i+1];if(!a)return;
   let x=a.x,y=a.y;
-  if(b){x=a.x+(b.x-a.x)*c.t;y=a.y+(b.y-a.y)*c.t}
-  let px=ox+(x+.5)*cell,py=oy+(y+.5)*cell;
-  let ang=c.angle;
-  // Parked vehicles sit centered inside the marked bay beside the destination.
-  if(c.state==='parked'){ctx.save();ctx.translate(px,py)}
-  else if(b){const dx=b.x-a.x,dy=b.y-a.y;const sideX=-dy,sideY=dx;const lx=px+sideX*cell*.115,ly=py+sideY*cell*.115;ctx.save();ctx.translate(lx,ly)}
-  else ctx.save();
+  const special=['parkAlign','idle','exitTurn','merge'].includes(c.state);
+  if(special){x=c.x??a.x;y=c.y??a.y}
+  else if(b){x=a.x+(b.x-a.x)*c.t;y=a.y+(b.y-a.y)*c.t}
+  const px=ox+(x+.5)*cell,py=oy+(y+.5)*cell;
+  const ang=c.angle;
+  ctx.save();
+  // Lane offset follows the smoothed vehicle heading, avoiding a sideways snap at corners.
+  if(!special){ctx.translate(px-Math.sin(ang)*cell*.115,py+Math.cos(ang)*cell*.115)}
+  else ctx.translate(px,py);
   ctx.rotate(ang);
-  // Compact top-down vehicle footprint leaves room for two cars across one road.
   const length=cell*.40,width=cell*.18;
   ctx.shadowColor='#34483d55';ctx.shadowBlur=cell*.12;ctx.shadowOffsetY=cell*.045;
   rounded(-length*.5,-width*.5,length,width,width*.22,c.color);
   ctx.shadowBlur=0;ctx.shadowOffsetY=0;
-  // Top-down windshield and rear window; no side wheels are drawn.
   rounded(-length*.12,-width*.39,length*.34,width*.78,width*.12,'#eaf2e8');
   rounded(-length*.39,-width*.34,length*.13,width*.68,width*.06,PALE_LIGHT[c.colorIndex%PALE_LIGHT.length]);
   ctx.fillStyle='#fff3ce';ctx.fillRect(length*.39,-width*.22,length*.035,width*.16);ctx.fillRect(length*.39,width*.06,length*.035,width*.16);
