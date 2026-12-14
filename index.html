@@ -336,7 +336,7 @@ function updateCars(dt){
   }
   // Brief stop for pin collection.
   if(car.state==='idle'){
-   car.x=car.parkCell.x;car.y=car.parkCell.y;car.velocity=0;
+   car.x=car.parkX;car.y=car.parkY;car.velocity=0;
    collectDestinationPin(car);
    car.phaseTimer-=dt;
    if(car.phaseTimer<=0)beginExitTurn(car);
@@ -363,10 +363,10 @@ function updateCars(dt){
   if(car.state==='merge'){
    car.phaseTimer-=dt;
    const t=1-Math.max(0,car.phaseTimer)/.18;
-   car.x=car.mergeStartX+(car.parkX-car.mergeStartX)*Math.min(1,t);
-   car.y=car.mergeStartY+(car.parkY-car.mergeStartY)*Math.min(1,t);
+   car.x=car.mergeStartX+(car.parkCell.x-car.mergeStartX)*Math.min(1,t);
+   car.y=car.mergeStartY+(car.parkCell.y-car.mergeStartY)*Math.min(1,t);
    if(car.phaseTimer<=0){
-    car.x=car.parkX;car.y=car.parkY;
+    car.x=car.parkCell.x;car.y=car.parkCell.y;
     car.path=car.path.slice().reverse();car.i=0;car.t=0;
     car.state='returning';car.phase='cruise';car.destId=car.homeId;
     car.velocity=0;car.collected=false;
@@ -387,6 +387,7 @@ function updateCars(dt){
     return;
    }
    car.phase='rerouted';
+   return;
   }
   const targetAngle=Math.atan2(next.y-cur.y,next.x-cur.x);
   const angleDiff=angleDifference(targetAngle,car.angle);
@@ -631,7 +632,11 @@ function drawRoads(){
 function drawParkingBays(){
  buildings.filter(b=>b.type==='dest').forEach(b=>{
   const accesses=accessCells(b);if(!accesses.length)return;
-  const p=b.parkingCell||accesses[0],cx=ox+(p.x+.5)*cell,cy=oy+(p.y+.5)*cell;
+  const p=b.parkingCell||accesses[0];
+  let pcx=p.x+.5,pcy=p.y+.5;
+  if(p.y<b.y)pcy+=.18;else if(p.y>=b.y+b.h)pcy-=.18;
+  else if(p.x<b.x)pcx+=.18;else pcx-=.18;
+  const cx=ox+pcx*cell,cy=oy+pcy*cell;
   const bx=ox+b.x*cell,by=oy+b.y*cell,bw=b.w*cell,bh=b.h*cell;
   // A clearly visible single parking bay on the road tile touching the destination.
   const horizontal=p.y<b.y||p.y>=b.y+b.h;
