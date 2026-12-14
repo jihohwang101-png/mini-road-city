@@ -170,7 +170,7 @@ function neighbors(p){
 }
 function occupiedCell(x,y,ignore){
  return cars.some(c=>{
-  if(c===ignore||c.done||!c.path||!c.path[c.i])return false;
+  if(c===ignore||c.done||c.state==='parked'||!c.path||!c.path[c.i])return false;
   const cur=c.path[c.i];
   if(cur.x===x&&cur.y===y)return true;
   if(c.t>.12&&c.path[c.i+1]&&c.path[c.i+1].x===x&&c.path[c.i+1].y===y)return true;
@@ -225,7 +225,7 @@ function startCity(){
  buildings.filter(b=>b.type==='dest').forEach(b=>{b.pins=2;b.pinTimer=6+Math.random()*2});
  buildings.filter(b=>b.type==='home').forEach(b=>b.spawnTimer=1+Math.random()*2);
  playing=true;paused=false;gameOver=false;
- $('start').disabled=true;$('pause').disabled=false;$('pause').textContent='일시정지';
+ $('start').disabled=true;$('pause').disabled=false;$('pause').textContent='Ⅱ';
  $('hint').textContent='';
  setMessage('기본 도로와 두 색상의 집·목적지가 준비됐어요. 도로를 추가하거나 특수 시설을 설치하세요.');
  updateHud();lastTime=performance.now();loop(lastTime);
@@ -236,7 +236,7 @@ function spawnCar(home,dest){
  if(!path||path.length<2)return false;
  const first=path[0],second=path[1];
  const initialAngle=Math.atan2(second.y-first.y,second.x-first.x);
- const c={id:nextId++,homeId:home.id,destId:dest.id,color:home.color,colorIndex:home.colorIndex,path,i:0,t:0,angle:initialAngle,baseSpeed:2.15,motorwaySpeed:4.2,turnSpeed:5.6,followDistance:.72,velocity:0,done:false};
+ const c={id:nextId++,homeId:home.id,destId:dest.id,color:home.color,colorIndex:home.colorIndex,path,i:0,t:0,angle:initialAngle,baseSpeed:2.15,motorwaySpeed:4.2,turnSpeed:3.6,followDistance:.72,velocity:0,state:'outbound',parkTimer:0,done:false};
  cars.push(c);return true;
 }
 function spawnExtraPair(){
@@ -278,12 +278,25 @@ function rerouteCar(car){
  if(best&&best.length>1){car.path=best;car.i=0;car.t=0;return true}
  return false;
 }
+function finishDestinationStop(car){
+ const dest=buildings.find(b=>b.id===car.destId);
+ if(dest&&dest.pins>0){dest.pins--;score+=10;if(dest.pins<=dest.cap)dest.warning=null}
+ car.state='parked';car.parkTimer=3;car.velocity=0;
+ const current=car.path[car.path.length-1],before=car.path[car.path.length-2];
+ if(before&&current)car.angle=Math.atan2(current.y-before.y,current.x-before.x);
+}
 function updateCars(dt){
  cars.forEach(car=>{
-  if(car.done)return;
+  if(car.state==='parked'){
+   car.parkTimer-=dt;
+   if(car.parkTimer<=0){
+    car.path=car.path.slice().reverse();car.i=0;car.t=0;car.state='returning';car.destId=car.homeId;car.velocity=0;
+    const a=car.path[0],b=car.path[1];if(a&&b)car.angle=Math.atan2(b.y-a.y,b.x-a.x);
+   }
+   return;
+  }
   if(!car.path[car.i+1]){
-   const dest=buildings.find(b=>b.id===car.destId);
-   if(dest&&dest.pins>0){dest.pins--;score+=10;if(dest.pins<=dest.cap)dest.warning=null}
+   if(car.state==='outbound'){finishDestinationStop(car);return}
    car.done=true;return;
   }
   const next=car.path[car.i+1],cur=car.path[car.i];
@@ -292,12 +305,12 @@ function updateCars(dt){
   let angleDiff=((targetAngle-car.angle+Math.PI*3)%(Math.PI*2))-Math.PI;
   const turnAmount=Math.min(Math.abs(angleDiff),car.turnSpeed*dt);
   car.angle+=Math.sign(angleDiff)*turnAmount;
-  const cornerFactor=Math.max(.48,1-Math.abs(angleDiff)/Math.PI*.52);
+  const cornerFactor=Math.max(.58,1-Math.abs(angleDiff)/Math.PI*.38);
   const fast=motorwayBetween(cur,next),onRoundabout=roundabouts.has(key(cur.x,cur.y))||roundabouts.has(key(next.x,next.y));
   const maxSpeed=(fast?car.motorwaySpeed:car.baseSpeed)*cornerFactor*(onRoundabout?.78:1);
   let gap=Infinity;
   cars.forEach(other=>{
-   if(other===car||other.done||!other.path||!other.path[other.i])return;
+   if(other===car||other.done||other.state==='parked'||!other.path||!other.path[other.i])return;
    const op=other.path[other.i],on=other.path[other.i+1];
    if(op.x===next.x&&op.y===next.y)gap=Math.min(gap,Math.max(0,other.t-car.t)*.9);
    else if(on&&on.x===next.x&&on.y===next.y)gap=Math.min(gap,Math.max(0,1-car.t+other.t)*.9);
@@ -310,9 +323,8 @@ function updateCars(dt){
   car.t+=car.velocity*dt;
   while(car.t>=1){car.t-=1;car.i++;if(!car.path[car.i+1])break}
   if(car.i>=car.path.length-1){
-   const dest=buildings.find(b=>b.id===car.destId);
-   if(dest&&dest.pins>0){dest.pins--;score+=10;if(dest.pins<=dest.cap)dest.warning=null}
-   car.done=true;
+   if(car.state==='outbound')finishDestinationStop(car);
+   else car.done=true;
   }
  });
  cars=cars.filter(c=>!c.done);
@@ -332,7 +344,7 @@ function updateSimulation(dt){
   h.spawnTimer-=dt;
   if(h.spawnTimer<=0){
    const dest=matchingDest(h);
-   const assigned=cars.filter(c=>c.destId===(dest&&dest.id)).length;
+   const assigned=cars.filter(c=>c.destId===(dest&&dest.id)&&c.state==='outbound').length;
    if(dest&&dest.pins>assigned&&cars.length<12)spawnCar(h,dest);
    h.spawnTimer=Math.max(4.8,8.5-week*.12)+Math.random()*2.5;
   }
@@ -476,10 +488,25 @@ function drawRoads(){
   [[0,-1],[1,0],[0,1],[-1,0]].forEach(d=>{if(hasRoad(x+d[0],y+d[1])){ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+d[0]*cell*.56,cy+d[1]*cell*.56);ctx.stroke()}});
   if(bridges.has(k)){ctx.strokeStyle='#a98254';ctx.lineWidth=cell*.055;ctx.setLineDash([cell*.13,cell*.09]);ctx.beginPath();ctx.moveTo(cx-cell*.32,cy-cell*.32);ctx.lineTo(cx+cell*.32,cy+cell*.32);ctx.stroke();ctx.setLineDash([]);ctx.strokeStyle=roadColor;ctx.lineWidth=half*2}
   if(tunnels.has(k)){ctx.strokeStyle='#878b80';ctx.lineWidth=cell*.045;ctx.setLineDash([cell*.12,cell*.1]);ctx.beginPath();ctx.moveTo(cx-cell*.34,cy);ctx.lineTo(cx+cell*.34,cy);ctx.stroke();ctx.setLineDash([]);ctx.strokeStyle=roadColor;ctx.lineWidth=half*2}
+  // A subtle dashed center mark separates the two directions on every ordinary road link.
+  [[1,0],[0,1]].forEach(d=>{if(hasRoad(x+d[0],y+d[1])){ctx.save();ctx.strokeStyle='#c9c5b8';ctx.lineWidth=cell*.018;ctx.setLineDash([cell*.10,cell*.10]);ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+d[0]*cell,cy+d[1]*cell);ctx.stroke();ctx.restore()}});
  });ctx.restore();
  motorways.forEach(m=>{const x1=ox+(m.a.x+.5)*cell,y1=oy+(m.a.y+.5)*cell,x2=ox+(m.b.x+.5)*cell,y2=oy+(m.b.y+.5)*cell;ctx.save();ctx.strokeStyle='#e7a34e';ctx.lineWidth=cell*.2;ctx.lineCap='round';ctx.setLineDash([cell*.25,cell*.17]);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.restore()});
  signals.forEach(k=>{const p=k.split(',').map(Number),x=ox+(p[0]+.5)*cell,y=oy+(p[1]+.5)*cell;rounded(x-cell*.16,y-cell*.22,cell*.32,cell*.44,cell*.08,'#4a514b');['#e75a50','#e9b84e','#73bd76'].forEach((color,i)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y-cell*.12+i*cell*.12,cell*.05,0,Math.PI*2);ctx.fill()})});
  roundabouts.forEach(k=>{const p=k.split(',').map(Number),x=ox+(p[0]+.5)*cell,y=oy+(p[1]+.5)*cell;ctx.strokeStyle='#78a8a0';ctx.lineWidth=cell*.11;ctx.beginPath();ctx.arc(x,y,cell*.26,0,Math.PI*1.65);ctx.stroke();ctx.fillStyle=roadColor;ctx.beginPath();ctx.arc(x,y,cell*.12,0,Math.PI*2);ctx.fill()});
+}
+
+// A slim curb-side parking bay is marked beside each destination building.
+function drawParkingBays(){
+ buildings.filter(b=>b.type==='dest').forEach(b=>{
+  const accesses=accessCells(b);if(!accesses.length)return;
+  const p=accesses[0],cx=ox+(p.x+.5)*cell,cy=oy+(p.y+.5)*cell;
+  const bx=ox+b.x*cell,by=oy+b.y*cell,bw=b.w*cell,bh=b.h*cell;
+  ctx.save();ctx.strokeStyle='#fffdf0';ctx.lineWidth=Math.max(1.5,cell*.045);ctx.lineCap='round';
+  if(p.y<b.y||p.y>=b.y+b.h){const yy=p.y<b.y?by+cell*.07:by+bh-cell*.07;ctx.beginPath();ctx.moveTo(cx-cell*.19,yy);ctx.lineTo(cx+cell*.19,yy);ctx.stroke()}
+  else{const xx=p.x<b.x?bx+cell*.07:bx+bw-cell*.07;ctx.beginPath();ctx.moveTo(xx,cy-cell*.19);ctx.lineTo(xx,cy+cell*.19);ctx.stroke()}
+  ctx.restore();
+ });
 }
 function drawBuildings(){
  buildings.forEach(b=>{
@@ -514,15 +541,22 @@ function drawBuildings(){
 function drawCars(){
  cars.forEach(c=>{
   const a=c.path[c.i],b=c.path[c.i+1];if(!a)return;
-  let x=a.x,y=a.y,ang=c.angle;
-  if(b){x=a.x+(b.x-a.x)*c.t;y=a.y+(b.y-a.y)*c.t;const target=Math.atan2(b.y-a.y,b.x-a.x);let d=((target-ang+Math.PI*3)%(Math.PI*2))-Math.PI;ang+=d*.55}
+  let x=a.x,y=a.y;
+  if(b){x=a.x+(b.x-a.x)*c.t;y=a.y+(b.y-a.y)*c.t}
   const px=ox+(x+.5)*cell,py=oy+(y+.5)*cell;
-  ctx.save();ctx.translate(px,py);ctx.rotate(ang);
-  ctx.shadowColor='#34483d55';ctx.shadowBlur=cell*.16;ctx.shadowOffsetY=cell*.08;
-  rounded(-cell*.38,-cell*.22,cell*.76,cell*.44,cell*.14,c.color);ctx.shadowBlur=0;
-  rounded(-cell*.09,-cell*.17,cell*.27,cell*.34,cell*.065,'#eff5e9');
-  ctx.fillStyle='#3d4943';ctx.fillRect(-cell*.25,-cell*.26,cell*.13,cell*.06);ctx.fillRect(cell*.12,-cell*.26,cell*.13,cell*.06);
-  ctx.fillStyle='#fff4cf';ctx.beginPath();ctx.arc(cell*.31,0,cell*.045,0,Math.PI*2);ctx.fill();
+  let ang=c.angle;
+  let lane=0;
+  if(b){const dx=b.x-a.x,dy=b.y-a.y;lane=1;const sideX=-dy,sideY=dx;const lx=px+sideX*cell*.105,ly=py+sideY*cell*.105;ctx.save();ctx.translate(lx,ly)}
+  else ctx.save();
+  ctx.rotate(ang);
+  const length=cell*.58,width=cell*.31;
+  ctx.shadowColor='#34483d55';ctx.shadowBlur=cell*.12;ctx.shadowOffsetY=cell*.045;
+  rounded(-length*.5,-width*.5,length,width,width*.22,c.color);
+  ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+  // Top-down windshield and rear window; no side wheels are drawn.
+  rounded(-length*.12,-width*.39,length*.34,width*.78,width*.12,'#eaf2e8');
+  rounded(-length*.39,-width*.34,length*.13,width*.68,width*.06,PALE_LIGHT[c.colorIndex%PALE_LIGHT.length]);
+  ctx.fillStyle='#fff3ce';ctx.fillRect(length*.39,-width*.22,length*.035,width*.16);ctx.fillRect(length*.39,width*.06,length*.035,width*.16);
   ctx.restore();
  });
 }
@@ -531,7 +565,7 @@ function draw(){
  const w=stage.clientWidth,h=stage.clientHeight,d=Math.min(devicePixelRatio||1,2);
  ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);
  ctx.save();ctx.translate(w/2+panX,h/2+panY);ctx.scale(zoom,zoom);ctx.translate(-w/2,-h/2);
- drawTerrain();drawRoads();drawBuildings();drawCars();
+ drawTerrain();drawRoads();drawParkingBays();drawBuildings();drawCars();
  if(motorwayFirst){const x=ox+(motorwayFirst.x+.5)*cell,y=oy+(motorwayFirst.y+.5)*cell;ctx.strokeStyle='#f3b44f';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,cell*.56,0,Math.PI*2);ctx.stroke()}
  ctx.restore();
 }
