@@ -72,7 +72,25 @@ function accessCells(b){return DIRS.map(([dx,dy])=>({x:b.x+dx,y:b.y+dy})).filter
 function findPath(start,end){const q=[start],prev=new Map([[key(start.x,start.y),null]]);let found=false;while(q.length){const p=q.shift();if(p.x===end.x&&p.y===end.y){found=true;break}for(const [dx,dy] of DIRS){const nx=p.x+dx,ny=p.y+dy,k=key(nx,ny);if(inside(nx,ny)&&roadAt(nx,ny)&&!prev.has(k)){prev.set(k,key(p.x,p.y));q.push({x:nx,y:ny})}}}if(!found)return[];let out=[],cur=key(end.x,end.y);while(cur){const [x,y]=cur.split(',').map(Number);out.unshift({x,y});cur=prev.get(cur)}return out}
 function randomBuilding(type,exclude=[]){const options=[];for(let y=1;y<ROWS-1;y++)for(let x=1;x<COLS-1;x++){if(terrain[y][x]!=='grass'||buildingAt(x,y)||exclude.some(p=>p.x===x&&p.y===y))continue;const near=DIRS.some(([dx,dy])=>roadAt(x+dx,y+dy));if(near)options.push({x,y,type,id:Math.random()})}return options.length?options[Math.floor(Math.random()*options.length)]:null}
 function createTrip(){const home=randomBuilding('home');if(!home)return false;const shop=randomBuilding('shop',[home]);if(!shop)return false;const a=accessCells(home),b=accessCells(shop);let best=null;for(const s of a)for(const t of b){const p=findPath(s,t);if(p.length&&(!best||p.length<best.path.length))best={start:s,end:t,path:p}}if(!best)return false;buildings.push(home,shop);cars.push({x:home.x,y:home.y,from:home,to:shop,path:best.path,index:0,progress:0,speed:.9+Math.random()*.25,color:['#e7a34e','#6e9eb3','#d97869','#8e80ae'][Math.floor(Math.random()*4)],angle:Math.atan2(best.start.y-home.y,best.start.x-home.x),start:best.start,end:best.end});return true}
-function start(){if(playing)return;if(roads.size<2){msg.textContent='먼저 도로를 2칸 이상 이어서 그려주세요.';return}if(!createTrip()){msg.textContent='연결된 도로 옆에 잔디 공간이 필요해요. 도로를 더 길게 이어보세요.';return}playing=true;paused=false;$('pause').disabled=false;$('start').disabled=true;hint.textContent='2단계 · 도로를 이어 도시의 교통 흐름을 관리하세요.';msg.textContent='자동차가 출발했어요! 끊어진 도로가 없는지 살펴보세요.';lastSpawn=performance.now();lastFrame=performance.now();loop(lastFrame)}
+function buildStarterCity(){
+ // Give every new game a ready-to-play road network and two connected destinations.
+ roads.clear();buildings=[];cars=[];
+ const route=[];
+ for(let x=5;x<=16;x++)route.push({x,y:12});
+ for(let y=7;y<=12;y++)if(y!==12)route.push({x:10,y});
+ route.forEach(p=>{if(inside(p.x,p.y)&&terrain[p.y][p.x]!=='water')roads.add(key(p.x,p.y))});
+ // Make sure the starter road is continuous even if the player painted water there.
+ for(let x=5;x<=16;x++)terrain[12][x]='grass';
+ for(let y=7;y<=12;y++)terrain[y][10]='grass';
+ const homes=[{x:4,y:12,type:'home'},{x:17,y:12,type:'shop'}];
+ homes.forEach(b=>{if(inside(b.x,b.y))buildings.push(b)});
+ // Put a second pair beside the branch when space permits.
+ if(terrain[6][10]!=='water'&&!buildings.some(b=>b.x===10&&b.y===6))buildings.push({x:10,y:6,type:'home'});
+ if(terrain[6][11]!=='water'&&!buildings.some(b=>b.x===11&&b.y===6))buildings.push({x:11,y:6,type:'shop'});
+ const p=findPath({x:5,y:12},{x:16,y:12});
+ if(p.length)cars.push({x:4,y:12,from:{x:4,y:12},to:{x:17,y:12},path:p,index:0,progress:0,speed:1,color:'#e7a34e',angle:0,start:{x:5,y:12},end:{x:16,y:12}});
+}
+function start(){if(playing)return;if(roads.size<2||!buildings.length){buildStarterCity()}if(!cars.length&&!createTrip()){msg.textContent='기본 도시를 만들었어요. 도로를 추가해 목적지를 연결해 보세요.';return}playing=true;paused=false;$('pause').disabled=false;$('start').disabled=true;hint.textContent='도시가 시작됐어요 · 도로를 추가하거나 교통 흐름을 관리하세요.';msg.textContent='기본 도로와 건물이 준비됐어요. 자동차가 자동으로 움직입니다.';lastSpawn=performance.now();lastFrame=performance.now();loop(lastFrame)}
 function loop(now){if(!playing)return;const dt=Math.min((now-lastFrame)/1000,.05);lastFrame=now;if(!paused){for(const c of cars){if(c.index>=c.path.length){continue}const target=c.path[c.index];const dx=target.x-c.x,dy=target.y-c.y;c.angle=Math.atan2(dy,dx);c.progress+=dt*c.speed*1.35;while(c.progress>=1&&c.index<c.path.length){c.progress-=1;c.x=target.x;c.y=target.y;c.index++;if(c.index<c.path.length){const n=c.path[c.index];c.angle=Math.atan2(n.y-c.y,n.x-c.x)}}if(c.index>=c.path.length){score+=10;scoreEl.textContent=score;c.x=c.to.x;c.y=c.to.y;c.done=true}}cars=cars.filter(c=>!c.done);if(now-lastSpawn>14000&&cars.length<7){if(createTrip())lastSpawn=now;else lastSpawn=now-9000}waitEl.textContent=buildings.filter(b=>b.type==='home').length;carsEl.textContent=cars.length;draw()}raf=requestAnimationFrame(loop)}
 document.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>{selectTool(b.dataset.tool);hint.textContent=playing?'도로를 추가하거나 지우며 교통 흐름을 바꿔보세요.':'선택한 도구로 지형과 도로를 그려보세요.'}));
 $('start').addEventListener('click',start);$('pause').addEventListener('click',()=>{paused=!paused;$('pause').textContent=paused?'계속하기':'일시정지';msg.textContent=paused?'도시를 잠시 멈췄어요.':'도시가 다시 움직여요.';lastFrame=performance.now()});$('reset').addEventListener('click',fresh);
