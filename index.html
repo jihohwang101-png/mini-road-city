@@ -608,18 +608,36 @@ function pointerEnd(e){pointers.delete(e.pointerId);if(pointers.size<2)pinchStar
 canvas.addEventListener('pointerup',pointerEnd);canvas.addEventListener('pointercancel',pointerEnd);
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 function drawTerrain(){
- const w=stage.clientWidth,h=stage.clientHeight;ctx.fillStyle='#f1ead8';ctx.fillRect(0,0,w,h);
- ctx.fillStyle='#f1ead8';ctx.beginPath();ctx.moveTo(ox+cell*.1,oy+cell*.2);
- for(let x=0;x<=COLS;x++){const px=ox+x*cell;ctx.quadraticCurveTo(px-cell*.15,oy-cell*.18+Math.sin(x*.8)*cell*.18,px+cell*.5,oy+Math.sin(x*.55)*cell*.14)}
- for(let y=0;y<=ROWS;y++){const py=oy+y*cell;ctx.quadraticCurveTo(ox+COLS*cell+Math.sin(y*.9)*cell*.16,py-cell*.12,ox+COLS*cell+Math.sin(y*.6)*cell*.12,py+cell*.5)}
- for(let x=COLS;x>=0;x--){const px=ox+x*cell;ctx.quadraticCurveTo(px+cell*.15,oy+ROWS*cell+Math.sin(x*.7)*cell*.16,px-cell*.5,oy+ROWS*cell+Math.sin(x*.5)*cell*.12)}
- for(let y=ROWS;y>=0;y--){const py=oy+y*cell;ctx.quadraticCurveTo(ox+Math.sin(y*.8)*cell*.15,py+cell*.1,ox+Math.sin(y*.55)*cell*.12,py-cell*.5)}
- ctx.closePath();ctx.fill();
- for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const t=terrain[y][x],cx=ox+(x+.5)*cell,cy=oy+(y+.5)*cell;
-  if(t==='water'){ctx.fillStyle='#8fc9c5';ctx.beginPath();ctx.ellipse(cx,cy,cell*.76,cell*.72,Math.sin(x+y)*.3,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#b9ded4aa';ctx.lineWidth=cell*.035;ctx.beginPath();ctx.moveTo(cx-cell*.3,cy+cell*.06);ctx.quadraticCurveTo(cx,cy-cell*.12,cx+cell*.34,cy+cell*.03);ctx.stroke()}
-  else if(t==='mountain'){ctx.fillStyle='#c7c4b2';ctx.beginPath();ctx.ellipse(cx,cy,cell*.72,cell*.65,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#a4a99a';ctx.beginPath();ctx.moveTo(cx-cell*.48,cy+cell*.3);ctx.lineTo(cx-cell*.12,cy-cell*.48);ctx.lineTo(cx+cell*.22,cy+cell*.3);ctx.closePath();ctx.fill();ctx.fillStyle='#e9e5d5';ctx.beginPath();ctx.moveTo(cx-cell*.12,cy-cell*.48);ctx.lineTo(cx-cell*.2,cy-cell*.22);ctx.lineTo(cx-cell*.02,cy-cell*.27);ctx.lineTo(cx+cell*.08,cy-cell*.18);ctx.closePath();ctx.fill()}
-  else if(t==='tree'){ctx.fillStyle='#c6d9aa';ctx.beginPath();ctx.ellipse(cx,cy,cell*.75,cell*.67,.2,0,Math.PI*2);ctx.fill();[[-.22,-.12,.26],[.18,.13,.3],[.03,-.25,.22]].forEach(v=>{ctx.fillStyle='#83ad79';ctx.beginPath();ctx.arc(cx+v[0]*cell,cy+v[1]*cell,v[2]*cell,0,Math.PI*2);ctx.fill()})}
-  else if((x*7+y*11)%13===0){ctx.fillStyle='#d6e4bd';ctx.beginPath();ctx.ellipse(cx,cy,cell*.55,cell*.26,.3,0,Math.PI*2);ctx.fill()}
+ const w=stage.clientWidth,h=stage.clientHeight;
+ ctx.fillStyle='#f1ead8';ctx.fillRect(0,0,w,h);
+ // A broad, softly curved island coastline rather than a jagged tile boundary.
+ const left=ox-cell*.35,top=oy-cell*.35,right=ox+COLS*cell+cell*.35,bottom=oy+ROWS*cell+cell*.35;
+ ctx.beginPath();ctx.moveTo(left+cell*.5,top);
+ ctx.bezierCurveTo(left-cell*.35,top+cell*.45,left-cell*.2,top+cell*1.1,left,top+cell*1.5);
+ ctx.lineTo(left,bottom-cell*1.2);
+ ctx.bezierCurveTo(left+cell*.1,bottom-cell*.45,left+cell*.65,bottom-cell*.18,left+cell*1.4,bottom-cell*.12);
+ ctx.bezierCurveTo(right-cell*1.2,bottom+cell*.12,right-cell*.35,bottom+cell*.38,right,bottom-cell*.25);
+ ctx.lineTo(right,top+cell*.65);
+ ctx.bezierCurveTo(right-cell*.25,top+cell*.1,right-cell*1.1,top-cell*.15,right-cell*1.7,top);
+ ctx.closePath();ctx.fillStyle='#f1ead8';ctx.fill();
+ // Subtle park/grass patches, kept organic and low contrast.
+ for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+  const t=terrain[y][x],cx=ox+(x+.5)*cell,cy=oy+(y+.5)*cell;
+  if(t==='water'){
+   ctx.fillStyle='#8fc9c5';ctx.beginPath();ctx.ellipse(cx,cy,cell*.76,cell*.72,0,0,Math.PI*2);ctx.fill();
+   ctx.strokeStyle='#b9ded488';ctx.lineWidth=cell*.025;ctx.beginPath();ctx.moveTo(cx-cell*.28,cy+cell*.05);ctx.quadraticCurveTo(cx,cy-cell*.08,cx+cell*.30,cy+cell*.02);ctx.stroke();
+  }else if(t==='mountain'){
+   // Natural low hills: no circular badge or triangular mountain icon.
+   ctx.fillStyle='#d5cbb2';ctx.beginPath();ctx.ellipse(cx,cy,cell*.73,cell*.54,-.18,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='#c1c5a5';ctx.beginPath();ctx.ellipse(cx-cell*.05,cy+cell*.04,cell*.52,cell*.34,-.2,0,Math.PI*2);ctx.fill();
+   ctx.strokeStyle='#e7ddc8';ctx.lineWidth=cell*.055;ctx.beginPath();ctx.ellipse(cx-cell*.04,cy,cell*.36,cell*.21,-.2,Math.PI*1.05,Math.PI*1.9);ctx.stroke();
+  }else if(t==='tree'){
+   ctx.fillStyle='#c8d9ad';ctx.beginPath();ctx.ellipse(cx,cy,cell*.74,cell*.56,.15,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='#91b681';ctx.beginPath();ctx.ellipse(cx-cell*.12,cy-cell*.03,cell*.38,cell*.31,-.3,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='#a9c994';ctx.beginPath();ctx.ellipse(cx+cell*.20,cy+cell*.12,cell*.28,cell*.22,.3,0,Math.PI*2);ctx.fill();
+  }else if((x*7+y*11)%19===0){
+   ctx.fillStyle='#dce6c7';ctx.beginPath();ctx.ellipse(cx,cy,cell*.48,cell*.22,.22,0,Math.PI*2);ctx.fill();
+  }
  }
 }
 function drawRoads(){
@@ -652,25 +670,24 @@ function drawParkingBays(){
  buildings.filter(b=>b.type==='dest').forEach(b=>{
   const accesses=accessCells(b);if(!accesses.length)return;
   const p=b.parkingCell||accesses[0];
+  const horizontal=p.y<b.y||p.y>=b.y+b.h;
   let pcx=p.x+.5,pcy=p.y+.5;
   if(p.y<b.y)pcy+=.18;else if(p.y>=b.y+b.h)pcy-=.18;
   else if(p.x<b.x)pcx+=.18;else pcx-=.18;
   const cx=ox+pcx*cell,cy=oy+pcy*cell;
-  const bx=ox+b.x*cell,by=oy+b.y*cell,bw=b.w*cell,bh=b.h*cell;
-  // A clearly visible single parking bay on the road tile touching the destination.
-  const horizontal=p.y<b.y||p.y>=b.y+b.h;
-  ctx.save();
-  ctx.translate(cx,cy);
-  ctx.fillStyle='#d9d0bd';rounded(-cell*.31,-cell*.22,cell*.62,cell*.44,cell*.09,'#e8dfcc');
-  ctx.strokeStyle='#fffdf3';ctx.lineWidth=Math.max(1.5,cell*.035);
-  ctx.setLineDash([]);
+  ctx.save();ctx.translate(cx,cy);
+  // Dedicated parking pad, with a soft raised curb and a visible vehicle bay.
+  ctx.shadowColor='#5e594544';ctx.shadowBlur=cell*.13;ctx.shadowOffsetY=cell*.07;
+  rounded(-cell*.39,-cell*.29,cell*.78,cell*.58,cell*.11,'#c8bfae');
+  ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+  rounded(-cell*.36,-cell*.27,cell*.72,cell*.54,cell*.09,'#b9b7a8');
+  ctx.strokeStyle='#fffdf1';ctx.lineWidth=Math.max(1.5,cell*.035);ctx.setLineDash([]);
   if(horizontal){
-   ctx.beginPath();ctx.moveTo(-cell*.29,-cell*.23);ctx.lineTo(cell*.29,-cell*.23);ctx.moveTo(-cell*.29,cell*.23);ctx.lineTo(cell*.29,cell*.23);ctx.stroke();
-   // Stop line toward the building.
-   ctx.beginPath();ctx.moveTo(-cell*.29,p.y<b.y?cell*.20:-cell*.20);ctx.lineTo(cell*.29,p.y<b.y?cell*.20:-cell*.20);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(-cell*.31,-cell*.25);ctx.lineTo(-cell*.31,cell*.25);ctx.moveTo(cell*.31,-cell*.25);ctx.lineTo(cell*.31,cell*.25);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(-cell*.31,p.y<b.y?cell*.23:-cell*.23);ctx.lineTo(cell*.31,p.y<b.y?cell*.23:-cell*.23);ctx.stroke();
   }else{
-   ctx.beginPath();ctx.moveTo(-cell*.23,-cell*.29);ctx.lineTo(-cell*.23,cell*.29);ctx.moveTo(cell*.23,-cell*.29);ctx.lineTo(cell*.23,cell*.29);ctx.stroke();
-   ctx.beginPath();ctx.moveTo(p.x<b.x?cell*.20:-cell*.20,-cell*.29);ctx.lineTo(p.x<b.x?cell*.20:-cell*.20,cell*.29);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(-cell*.25,-cell*.31);ctx.lineTo(cell*.25,-cell*.31);ctx.moveTo(-cell*.25,cell*.31);ctx.lineTo(cell*.25,cell*.31);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(p.x<b.x?cell*.23:-cell*.23,-cell*.31);ctx.lineTo(p.x<b.x?cell*.23:-cell*.23,cell*.31);ctx.stroke();
   }
   ctx.restore();
  });
@@ -710,14 +727,13 @@ function drawBuildings(){
    ctx.beginPath();ctx.moveTo(0,pr*1.62);ctx.bezierCurveTo(-pr*.34,pr*.98,-pr*1.08,pr*.35,-pr*1.08,-pr*.28);ctx.arc(0,-pr*.28,pr*1.08,Math.PI,0);ctx.bezierCurveTo(pr*1.08,pr*.35,pr*.34,pr*.98,0,pr*1.62);ctx.closePath();ctx.fill();
    ctx.fillStyle='#5c493d';ctx.beginPath();ctx.moveTo(0,pr*1.43);ctx.bezierCurveTo(-pr*.28,pr*.84,-pr*.88,pr*.28,-pr*.88,-pr*.28);ctx.arc(0,-pr*.28,pr*.88,Math.PI,0);ctx.bezierCurveTo(pr*.88,pr*.28,pr*.28,pr*.84,0,pr*1.43);ctx.closePath();ctx.fill();
    ctx.fillStyle='#ffc56f';ctx.beginPath();ctx.arc(0,-pr*.28,pr*.37,0,Math.PI*2);ctx.fill();ctx.restore();
-   // Demand pips sit along the top edge without labels.
-   for(let i=0;i<b.pins;i++){
-    const row=Math.floor(i/4),col=i%4,total=Math.min(4,b.pins-row*4);
-    const start=x+w*.5-total*cell*.105+(cell*.21)*.5;
-    const ppx=start+col*cell*.21,ppy=y-cell*.16+row*cell*.16;
-    ctx.fillStyle=b.color;ctx.beginPath();ctx.arc(ppx,ppy,cell*.065,0,Math.PI*2);ctx.fill();
-    ctx.strokeStyle='#fffdf4';ctx.lineWidth=cell*.025;ctx.stroke();
-   }
+   // A readable demand pin badge with a stacked-count indicator.
+   const mx=bx+bw-cell*.24,my=by+cell*.20,mr=cell*.20;
+   ctx.save();ctx.shadowColor='#5c493d44';ctx.shadowBlur=cell*.08;ctx.shadowOffsetY=cell*.035;
+   ctx.fillStyle='#fffaf0';ctx.beginPath();ctx.arc(mx,my,mr,0,Math.PI*2);ctx.fill();ctx.restore();
+   ctx.fillStyle=b.color;ctx.beginPath();ctx.arc(mx,my,mr*.70,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='#fffdf5';ctx.font='bold '+Math.max(9,cell*.19)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+   ctx.fillText(String(Math.max(0,b.pins)),mx,my+.5);
    if(b.warning!==null&&b.warning!==undefined){
     const cx=bx+bw-cell*.12,cy=by+cell*.12,rr=cell*.14;
     ctx.strokeStyle='#f1e5c8';ctx.lineWidth=cell*.065;ctx.beginPath();ctx.arc(cx,cy,rr,-Math.PI/2,Math.PI*1.5);ctx.stroke();
