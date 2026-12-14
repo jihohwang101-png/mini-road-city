@@ -290,8 +290,18 @@ function updateCars(dt){
   if(car.state==='parked'){
    car.parkTimer-=dt;
    if(car.parkTimer<=0){
-    car.path=car.path.slice().reverse();car.i=0;car.t=0;car.state='returning';car.destId=car.homeId;car.velocity=0;
-    const a=car.path[0],b=car.path[1];if(a&&b)car.angle=Math.atan2(b.y-a.y,b.x-a.x);
+    const a=car.path[car.path.length-1],b=car.path[car.path.length-2];
+    car.turnTargetAngle=a&&b?Math.atan2(b.y-a.y,b.x-a.x):car.angle+Math.PI;
+    car.turnTimer=.65;car.state='turning';
+   }
+   return;
+  }
+  if(car.state==='turning'){
+   const diff=((car.turnTargetAngle-car.angle+Math.PI*3)%(Math.PI*2))-Math.PI;
+   const step=Math.min(Math.abs(diff),Math.PI/.65*dt);
+   car.angle+=Math.sign(diff)*step;car.turnTimer-=dt;
+   if(car.turnTimer<=0||Math.abs(diff)<.025){
+    car.angle=car.turnTargetAngle;car.path=car.path.slice().reverse();car.i=0;car.t=0;car.state='returning';car.destId=car.homeId;car.velocity=0;
    }
    return;
   }
