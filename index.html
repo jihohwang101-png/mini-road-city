@@ -227,7 +227,7 @@ function bestRoute(from,to,ignoreCar){
 }
 function startCity(){
  if(playing)return;
- roads.clear();builtRoads.clear();bridges.clear();tunnels.clear();signals.clear();roundabouts.clear();motorways=[];buildings=[];cars=[];
+ roads.clear();builtRoads.clear();bridges.clear();tunnels.clear();signals.clear();roundabouts.clear();motorways=[];buildings=[];cars=[];resources={road:16,bridge:2,tunnel:1,motorway:1,signal:1,roundabout:1};
  // The first road network is included in the game: the player does not need to place anything before the first cars move.
  for(let x=2;x<=16;x++){terrain[6][x]='grass';roads.add(key(x,6))}
  for(let y=1;y<=11;y++){terrain[y][10]='grass';roads.add(key(10,y))}
@@ -304,8 +304,8 @@ function updateCars(dt){
   const fast=motorwayBetween(cur,next),inRound=roundabouts.has(key(cur.x,cur.y))||roundabouts.has(key(next.x,next.y));
   const target=blocked?0:car.baseSpeed*(fast?2.1:1)*(inRound?.72:1);
   car.velocity+=(target-car.velocity)*Math.min(1,dt*5.5);
-  if(!blocked&&car.velocity<.15)car.velocity=.15;
-  car.t+=car.velocity*dt;
+  if(blocked){car.velocity=Math.max(0,car.velocity-dt*8);car.t=Math.min(.86,car.t+car.velocity*dt)}
+  else{if(car.velocity<.15)car.velocity=.15;car.t+=car.velocity*dt;}
   const wanted=Math.atan2(next.y-cur.y,next.x-cur.x);
   let diff=((wanted-car.angle+Math.PI*3)%(Math.PI*2))-Math.PI;
   car.angle+=diff*Math.min(1,dt*7.5);
@@ -388,7 +388,7 @@ function editCell(x,y){
  }else if(tool==='erase'){
   if(tileOccupied(x,y)){setMessage('차량이 통과 중인 도로는 철거할 수 없어요.');return}
   if(inBuilding(x,y)){setMessage('건물은 철거할 수 없어요.');return}
-  if(roads.has(k)){roads.delete(k);if(builtRoads.has(k)){resources.road++;builtRoads.delete(k)}if(bridges.has(k)){bridges.delete(k);resources.bridge++}if(tunnels.has(k)){tunnels.delete(k);resources.tunnel++}}
+  if(roads.has(k)){roads.delete(k);if(bridges.has(k)){bridges.delete(k);resources.bridge++;builtRoads.delete(k)}else if(tunnels.has(k)){tunnels.delete(k);resources.tunnel++;builtRoads.delete(k)}else if(builtRoads.has(k)){resources.road++;builtRoads.delete(k)}}
   signals.delete(k);roundabouts.delete(k);
   motorways=motorways.filter(m=>{const hit=(m.a.x===x&&m.a.y===y)||(m.b.x===x&&m.b.y===y);if(hit)resources.motorway++;return !hit});
  }else if(tool==='signal'||tool==='roundabout'){
