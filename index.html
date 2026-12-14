@@ -1,99 +1,589 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#edf2e7">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#dce9dc">
 <title>Mini Road City</title>
 <style>
-:root{--ink:#263b35;--muted:#71847b;--cream:#edf2e7;--panel:#fffdf5;--green:#b9d6ad;--accent:#e9a94f}
-*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font-family:Inter,ui-rounded,system-ui,-apple-system,sans-serif;overflow:hidden}
-header{height:66px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;background:var(--panel);border-bottom:1px solid #dfe5d8}
-.brand{font-weight:950;letter-spacing:-.8px;font-size:19px}.brand span{color:#6c9c73}.stats{display:flex;gap:clamp(8px,2vw,20px);font-size:11px;font-weight:800}.stats b{display:block;font-size:17px}
-main{height:calc(100dvh - 66px);display:flex;flex-direction:column;max-width:1200px;margin:auto;padding:12px;gap:10px;min-height:0}
-#stage{position:relative;flex:1;min-height:0;height:100%;border-radius:24px;overflow:hidden;background:#8fc9c5;box-shadow:0 5px 18px #53684a22}
+:root{--ink:#263c35;--muted:#71847b;--cream:#edf2e7;--panel:#fffdf6;--line:#dce5d8;--accent:#e9ad56}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--cream);color:var(--ink);font-family:Inter,ui-rounded,system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;overscroll-behavior:none}
+header{height:66px;padding:8px 13px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--panel);border-bottom:1px solid var(--line);position:relative;z-index:2}
+.brand{font-size:17px;font-weight:1000;letter-spacing:-.8px;white-space:nowrap}.brand span{color:#6b9a70}
+.stats{display:flex;gap:clamp(7px,2vw,17px);align-items:center}.stat{font-size:10px;font-weight:800;color:var(--muted);white-space:nowrap}.stat b{display:block;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+main{height:calc(100dvh - 66px);max-width:1200px;margin:auto;display:flex;flex-direction:column;gap:8px;padding:9px 10px calc(8px + env(safe-area-inset-bottom));min-height:0}
+#stage{position:relative;flex:1;min-height:180px;border-radius:20px;overflow:hidden;background:#8fc9c5;box-shadow:0 5px 20px #53684a20;border:1px solid #b5d2c7}
 canvas{width:100%;height:100%;display:block;touch-action:none}
-#hint{position:absolute;left:12px;top:12px;background:#fffdf0e8;border-radius:12px;padding:8px 11px;font-size:12px;font-weight:750;pointer-events:none;max-width:calc(100% - 24px)}
-#tools{display:flex;gap:8px;overflow-x:auto;padding:2px 0 5px;flex-shrink:0;scrollbar-width:none}
-button{border:0;border-radius:13px;padding:12px 15px;background:var(--panel);color:var(--ink);font-weight:850;font-size:13px;white-space:nowrap;box-shadow:0 2px 6px #304b3512;cursor:pointer}
-button.active{background:#315c49;color:white}button.primary{background:#e8ad56;color:#3c3322}button:disabled{opacity:.45}
-#bottom{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0;font-size:11px;color:var(--muted);min-height:38px}
-#bottom .group{display:flex;gap:7px}
-@media(min-width:700px){main{padding:18px;gap:12px}#tools button{padding:13px 20px}}
-</style></head>
+#hint{position:absolute;left:10px;top:10px;background:#fffdf0ed;border:1px solid #e4e6d7;border-radius:11px;padding:7px 10px;font-size:11px;font-weight:800;pointer-events:none;max-width:calc(100% - 20px);box-shadow:0 2px 8px #34483d12}
+#toolrow{display:flex;gap:6px;overflow-x:auto;padding:1px 0 4px;flex-shrink:0;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#toolrow::-webkit-scrollbar{display:none}
+button{border:0;border-radius:12px;padding:10px 12px;background:var(--panel);color:var(--ink);font:800 12px inherit;font-size:12px;white-space:nowrap;box-shadow:0 2px 6px #304b3512;cursor:pointer;touch-action:manipulation}
+button.active{background:#315c49;color:white}button.primary{background:#e8ad56;color:#3c3322}button:disabled{opacity:.38;cursor:not-allowed}
+#bottom{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;flex-shrink:0}
+#message{font-size:10px;color:var(--muted);font-weight:750;line-height:1.35;flex:1}
+#resourcebar{display:flex;gap:5px;overflow-x:auto;max-width:68%;scrollbar-width:none}
+.res{background:#fffdf5;border:1px solid #e3e8dc;border-radius:9px;padding:5px 7px;font-size:10px;font-weight:850;white-space:nowrap;color:#53685c}
+.overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#243d3580;z-index:5;padding:16px}
+.overlay.show{display:flex}
+.modal{width:min(440px,100%);background:#fffdf5;border-radius:20px;padding:18px;box-shadow:0 15px 45px #243d3540}
+.modal h2{font-size:19px;margin:0 0 6px;letter-spacing:-.5px}.modal p{font-size:12px;color:var(--muted);margin:0 0 14px;line-height:1.5}
+.choicegrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.choicegrid button{white-space:normal;text-align:left;border:1px solid #e3e8dc;background:white;padding:12px}
+.choicegrid button strong{display:block;font-size:13px;margin-bottom:4px}.choicegrid button small{font-size:10px;color:var(--muted)}
+.modal .wide{width:100%;margin-top:12px}
+@media(min-width:700px){header{padding:10px 24px;height:72px}.brand{font-size:20px}.stats{gap:22px}.stat{font-size:11px}.stat b{font-size:18px}main{height:calc(100dvh - 72px);padding:16px;gap:10px}button{padding:12px 16px;font-size:13px}#hint{font-size:12px;padding:9px 12px}#message{font-size:11px}}
+</style>
+</head>
 <body>
-<header><div class="brand">MINI <span>ROAD</span> CITY</div><div class="stats"><div>도시 점수<b id="score">0</b></div><div>배달 대기<b id="waiting">0</b></div><div>자동차<b id="cars">0</b></div></div></header>
-<main><section id="stage"><canvas id="world"></canvas><div id="hint">1단계 · 잔디와 물, 숲으로 나만의 지형을 만들어 보세요.</div></section>
-<nav id="tools"><button class="active" data-tool="grass">🌱 잔디</button><button data-tool="water">💧 물</button><button data-tool="tree">🌳 숲</button><button data-tool="road">🛣️ 도로</button><button data-tool="erase">🧽 지우개</button><button id="start" class="primary">도시 시작 ▶</button></nav>
-<div id="bottom"><span id="message">도로를 주택과 목적지 가까이 연결하면 자동차가 달릴 수 있어요.</span><div class="group"><button id="reset">초기화</button><button id="pause" disabled>일시정지</button></div></div></main>
+<header>
+ <div class="brand">MINI <span>ROAD</span> CITY</div>
+ <div class="stats">
+  <div class="stat">점수<b id="score">0</b></div>
+  <div class="stat">대기 핀<b id="waiting">0</b></div>
+  <div class="stat">자동차<b id="cars">0</b></div>
+  <div class="stat">주차<b id="week">1</b></div>
+ </div>
+</header>
+<main>
+ <section id="stage">
+  <canvas id="world"></canvas>
+  <div id="hint">게임 시작을 누르면 기본 도로·집·목적지·자동차가 자동으로 준비돼요.</div>
+  <div id="supply" class="overlay">
+   <div class="modal">
+    <h2 id="supplyTitle">새로운 주가 시작됐어요!</h2>
+    <p>이번 주 보급 자원을 하나 선택하세요. 도로와 특수 시설은 도시를 확장하거나 병목을 해결하는 데 사용할 수 있어요.</p>
+    <div class="choicegrid" id="supplyChoices"></div>
+   </div>
+  </div>
+  <div id="gameover" class="overlay">
+   <div class="modal">
+    <h2>도시 운영 종료</h2>
+    <p id="overText">목적지에 수요 핀이 너무 오래 쌓였어요.</p>
+    <p>최종 점수: <strong id="finalScore">0</strong></p>
+    <button class="primary wide" id="restart">새 도시 시작</button>
+   </div>
+  </div>
+ </section>
+ <nav id="toolrow">
+  <button class="active" data-tool="road">🛣️ 도로 <span id="roadCount">16</span></button>
+  <button data-tool="erase">🧽 철거</button>
+  <button data-tool="bridge">🌉 다리 <span id="bridgeCount">2</span></button>
+  <button data-tool="tunnel">⛰️ 터널 <span id="tunnelCount">1</span></button>
+  <button data-tool="motorway">🚀 고속도로 <span id="motorwayCount">1</span></button>
+  <button data-tool="signal">🚦 신호등 <span id="signalCount">1</span></button>
+  <button data-tool="roundabout">🔄 로터리 <span id="roundaboutCount">1</span></button>
+  <button data-tool="grass">🌱 잔디</button>
+  <button data-tool="water">💧 물</button>
+  <button data-tool="mountain">⛰️ 산</button>
+  <button data-tool="tree">🌳 숲</button>
+  <button id="start" class="primary">게임 시작 ▶</button>
+  <button id="pause" disabled>일시정지</button>
+ </nav>
+ <div id="bottom">
+  <div id="message">집과 같은 색상의 목적지로 차량이 이동해 핀을 회수해요.</div>
+  <div id="resourcebar">
+   <span class="res">도로 <b id="rRoad">16</b></span>
+   <span class="res">다리 <b id="rBridge">2</b></span>
+   <span class="res">터널 <b id="rTunnel">1</b></span>
+  </div>
+ </div>
+</main>
 <script>
-(()=>{
-const canvas=document.getElementById('world'),ctx=canvas.getContext('2d'),stage=document.getElementById('stage');
-const $=id=>document.getElementById(id),scoreEl=$('score'),waitEl=$('waiting'),carsEl=$('cars'),hint=$('hint'),msg=$('message');
-const COLS=22,ROWS=26,DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
-let terrain,roads,buildings,cars,tool='grass',playing=false,paused=false,score=0,cell=20,ox=0,oy=0,drag=false,lastCell='',lastSpawn=0,lastFrame=0,raf=0,zoom=1,panX=0,panY=0,pointers=new Map(),pinchStart=null;
-const key=(x,y)=>x+','+y,inside=(x,y)=>x>=0&&y>=0&&x<COLS&&y<ROWS,roadAt=(x,y)=>roads.has(key(x,y));
-function fresh(){cancelAnimationFrame(raf);zoom=1;panX=0;panY=0;pointers.clear();pinchStart=null;terrain=Array.from({length:ROWS},()=>Array(COLS).fill('grass'));roads=new Set();buildings=[];cars=[];tool='grass';playing=false;paused=false;score=0;lastSpawn=0;scoreEl.textContent='0';waitEl.textContent='0';carsEl.textContent='0';$('pause').disabled=true;$('pause').textContent='일시정지';$('start').disabled=false;hint.textContent='1단계 · 잔디와 물, 숲으로 나만의 지형을 만들어 보세요.';msg.textContent='도로를 주택과 목적지 가까이 연결하면 자동차가 달릴 수 있어요.';selectTool('grass');draw()}
-function resize(){const r=stage.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d);ctx.setTransform(d,0,0,d,0,0);cell=Math.min(r.width/(COLS+1.4),r.height/(ROWS+1.4));ox=(r.width-COLS*cell)/2;oy=(r.height-ROWS*cell)/2;draw()}
-function selectTool(t){tool=t;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===t))}
+(function(){
+'use strict';
+const canvas=document.getElementById('world');
+const ctx=canvas.getContext('2d');
+const stage=document.getElementById('stage');
+const $=function(id){return document.getElementById(id)};
+const COLS=20, ROWS=15;
+const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+const PALETTE=['#e7a34e','#6f9fba','#d97879','#8e80af','#77a879'];
+const PALE_LIGHT=['#f6d39a','#b9dce8','#f3b9b7','#d1c7e8','#c4dfb9'];
+let terrain=[],roads=new Set(),builtRoads=new Set(),bridges=new Set(),tunnels=new Set();
+let signals=new Set(),roundabouts=new Set(),motorways=[];
+let buildings=[],cars=[],tool='road',playing=false,paused=false,gameOver=false,supplyOpen=false;
+let score=0,week=1,gameTime=0,nextWeek=48,lastTime=0,raf=0;
+let resources={road:16,bridge:2,tunnel:1,motorway:1,signal:1,roundabout:1};
+let cell=18,ox=0,oy=0,zoom=1,panX=0,panY=0;
+let pointers=new Map(),pinchStart=null,dragging=false,lastPaintKey='',motorwayFirst=null;
+let nextId=1,selectedToolMessage='';
+const key=(x,y)=>x+','+y;
+const inside=(x,y)=>x>=0&&y>=0&&x<COLS&&y<ROWS;
+const hasRoad=(x,y)=>roads.has(key(x,y));
+const colors=PALETTE;
+function setMessage(t){$('message').textContent=t}
 function rounded(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
-function draw(){
- if(!terrain)return;
- const r=stage.getBoundingClientRect(),w=r.width,h=r.height;
- ctx.clearRect(0,0,w,h);
- ctx.save();ctx.translate(w/2+panX,h/2+panY);ctx.scale(zoom,zoom);ctx.translate(-w/2,-h/2);
+function updateHud(){
+ $('score').textContent=score;
+ $('waiting').textContent=buildings.filter(b=>b.type==='dest').reduce((n,b)=>n+b.pins,0);
+ $('cars').textContent=cars.length;
+ $('week').textContent=week;
+ $('roadCount').textContent=resources.road;
+ $('bridgeCount').textContent=resources.bridge;
+ $('tunnelCount').textContent=resources.tunnel;
+ $('motorwayCount').textContent=resources.motorway;
+ $('signalCount').textContent=resources.signal;
+ $('roundaboutCount').textContent=resources.roundabout;
+ $('rRoad').textContent=resources.road;
+ $('rBridge').textContent=resources.bridge;
+ $('rTunnel').textContent=resources.tunnel;
+}
+function selectTool(t){
+ tool=t;motorwayFirst=null;
+ document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===t));
+ const messages={road:'도로를 드래그해 연결하세요. 도로 타일은 보유 자원에서 사용돼요.',erase:'도로를 지우면 설치한 타일은 인벤토리로 돌아와요. 차량이 있는 칸은 철거할 수 없어요.',bridge:'물 타일을 눌러 다리를 놓으세요. 물 한 칸마다 다리 자원 1개가 필요해요.',tunnel:'산 타일을 눌러 터널을 놓으세요. 산 한 칸마다 터널 자원 1개가 필요해요.',motorway:'고속도로 시작 도로를 누른 다음 끝 도로를 누르세요.',signal:'교차로 도로를 눌러 신호등을 설치하세요.',roundabout:'교차로 도로를 눌러 로터리를 설치하세요.',grass:'게임 시작 전 잔디 지형을 편집할 수 있어요.',water:'게임 시작 전 물 지형을 편집할 수 있어요.',mountain:'게임 시작 전 산 지형을 편집할 수 있어요.',tree:'게임 시작 전 숲 지형을 편집할 수 있어요.'};
+ setMessage(messages[t]||'');draw();
+}
+function makeTerrain(){
+ terrain=Array.from({length:ROWS},(_,y)=>Array.from({length:COLS},(_,x)=>{
+  const nx=(x-(COLS-1)/2)/(COLS*.53),ny=(y-(ROWS-1)/2)/(ROWS*.55);
+  const edge=nx*nx+ny*ny+.055*Math.sin(x*1.7+y*.8)+.035*Math.cos(y*1.9-x*.6);
+  return edge>1.02?'water':'grass';
+ }));
+ // A narrow stream and rocky ridge give the hand-built road network some natural obstacles.
+ [[4,2],[4,3],[4,4],[4,5],[15,9],[15,10],[15,11]].forEach(p=>{if(inside(p[0],p[1]))terrain[p[1]][p[0]]='water'});
+ [[14,2],[15,2],[14,3],[15,3],[6,11],[7,11]].forEach(p=>{if(inside(p[0],p[1]))terrain[p[1]][p[0]]='mountain'});
+ [[2,2],[3,2],[2,3],[17,2],[17,3],[18,3],[3,11],[4,11],[17,10],[18,10],[17,11]].forEach(p=>{if(inside(p[0],p[1]))terrain[p[1]][p[0]]='tree'});
+}
+function clearGame(){
+ cancelAnimationFrame(raf);playing=false;paused=false;gameOver=false;supplyOpen=false;
+ roads=new Set();builtRoads=new Set();bridges=new Set();tunnels=new Set();signals=new Set();roundabouts=new Set();motorways=[];
+ buildings=[];cars=[];resources={road:16,bridge:2,tunnel:1,motorway:1,signal:1,roundabout:1};
+ score=0;week=1;gameTime=0;nextWeek=48;nextId=1;motorwayFirst=null;zoom=1;panX=0;panY=0;pointers.clear();pinchStart=null;
+ makeTerrain();selectTool('road');$('supply').classList.remove('show');$('gameover').classList.remove('show');
+ $('start').disabled=false;$('pause').disabled=true;$('pause').textContent='일시정지';
+ $('hint').textContent='게임 시작을 누르면 기본 도로·집·목적지·자동차가 자동으로 준비돼요.';
+ updateHud();draw();
+}
+function addBuilding(type,x,y,colorIndex,w,h){
+ const b={id:nextId++,type,x,y,w:w||1,h:h||1,colorIndex,color:colors[colorIndex%colors.length],pins:0,cap:6,pinTimer:7+Math.random()*4,warning:null,spawnTimer:2+Math.random()*3};
+ buildings.push(b);return b;
+}
+function inBuilding(x,y){return buildings.some(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)}
+function accessCells(b){
+ const out=[],seen=new Set();
+ for(let x=b.x;x<b.x+b.w;x++){
+  [[x,b.y-1],[x,b.y+b.h]].forEach(p=>{if(inside(p[0],p[1])&&hasRoad(p[0],p[1])&&!seen.has(key(p[0],p[1]))){seen.add(key(p[0],p[1]));out.push({x:p[0],y:p[1]})}});
+ }
+ for(let y=b.y;y<b.y+b.h;y++){
+  [[b.x-1,y],[b.x+b.w,y]].forEach(p=>{if(inside(p[0],p[1])&&hasRoad(p[0],p[1])&&!seen.has(key(p[0],p[1]))){seen.add(key(p[0],p[1]));out.push({x:p[0],y:p[1]})}});
+ }
+ return out;
+}
+function motorwayBetween(a,b){return motorways.some(m=>(m.a.x===a.x&&m.a.y===a.y&&m.b.x===b.x&&m.b.y===b.y)||(m.b.x===a.x&&m.b.y===a.y&&m.a.x===b.x&&m.a.y===b.y))}
+function neighbors(p){
+ const out=[];
+ DIRS.forEach(d=>{const x=p.x+d[0],y=p.y+d[1];if(inside(x,y)&&hasRoad(x,y))out.push({x,y,motorway:false})});
+ motorways.forEach(m=>{
+  if(m.a.x===p.x&&m.a.y===p.y)out.push({x:m.b.x,y:m.b.y,motorway:true});
+  else if(m.b.x===p.x&&m.b.y===p.y)out.push({x:m.a.x,y:m.a.y,motorway:true});
+ });
+ return out;
+}
+function occupiedCell(x,y,ignore){
+ return cars.some(c=>{
+  if(c===ignore||c.done||!c.path||!c.path[c.i])return false;
+  const cur=c.path[c.i];
+  if(cur.x===x&&cur.y===y)return true;
+  if(c.t>.12&&c.path[c.i+1]&&c.path[c.i+1].x===x&&c.path[c.i+1].y===y)return true;
+  return false;
+ });
+}
+function findPath(start,end,ignoreCar){
+ if(!start||!end)return null;
+ const startKey=key(start.x,start.y),endKey=key(end.x,end.y);
+ if(startKey===endKey)return [start];
+ const dist=new Map([[startKey,0]]),prev=new Map(),nodes=new Map([[startKey,{x:start.x,y:start.y}]]),done=new Set();
+ while(true){
+  let cur=null,curKey=null,best=Infinity;
+  dist.forEach((d,k)=>{if(!done.has(k)&&d<best){best=d;curKey=k;cur=nodes.get(k)}});
+  if(!cur)break;
+  if(curKey===endKey)break;
+  done.add(curKey);
+  neighbors(cur).forEach(n=>{
+   const nk=key(n.x,n.y);if(done.has(nk))return;
+   const crowd=occupiedCell(n.x,n.y,ignoreCar)?5.5:0;
+   const traffic=signals.has(nk)?0.12:0;
+   const round=roundabouts.has(nk)?0.25:0;
+   const cost=(n.motorway?.55:1)+crowd+traffic+round;
+   const nd=best+cost;
+   if(nd<(dist.has(nk)?dist.get(nk):Infinity)){dist.set(nk,nd);prev.set(nk,curKey);nodes.set(nk,{x:n.x,y:n.y})}
+  });
+ }
+ if(!dist.has(endKey))return null;
+ const out=[];let cur=endKey;
+ while(cur){out.unshift(nodes.get(cur));cur=prev.get(cur);if(out.length>COLS*ROWS+motorways.length+2)break}
+ return out;
+}
+function bestRoute(from,to,ignoreCar){
+ const starts=accessCells(from),ends=accessCells(to);let best=null;
+ starts.forEach(s=>ends.forEach(e=>{
+  const p=findPath(s,e,ignoreCar);
+  if(p&&(!best||p.length<best.length))best=p;
+ }));
+ return best;
+}
+function startCity(){
+ if(playing)return;
+ roads.clear();builtRoads.clear();bridges.clear();tunnels.clear();signals.clear();roundabouts.clear();motorways=[];buildings=[];cars=[];
+ // The first road network is included in the game: the player does not need to place anything before the first cars move.
+ for(let x=2;x<=16;x++){terrain[6][x]='grass';roads.add(key(x,6))}
+ for(let y=1;y<=11;y++){terrain[y][10]='grass';roads.add(key(10,y))}
+ // Keep the intersections and road connections continuous.
+ addBuilding('home',1,6,0,1,1);
+ addBuilding('dest',17,5,0,2,2);
+ addBuilding('home',9,1,1,1,1);
+ addBuilding('dest',9,12,1,2,2);
+ buildings.filter(b=>b.type==='dest').forEach(b=>{b.pins=2;b.pinTimer=6+Math.random()*2});
+ buildings.filter(b=>b.type==='home').forEach(b=>b.spawnTimer=1+Math.random()*2);
+ playing=true;paused=false;gameOver=false;
+ $('start').disabled=true;$('pause').disabled=false;$('pause').textContent='일시정지';
+ $('hint').textContent='도시가 시작됐어요! 색상이 같은 집과 목적지 사이로 차량이 자동 운행해요.';
+ setMessage('기본 도로와 두 색상의 집·목적지가 준비됐어요. 도로를 추가하거나 특수 시설을 설치하세요.');
+ updateHud();lastTime=performance.now();loop(lastTime);
+}
+function matchingDest(home){return buildings.find(b=>b.type==='dest'&&b.colorIndex===home.colorIndex)}
+function spawnCar(home,dest){
+ const path=bestRoute(home,dest);
+ if(!path||path.length<2)return false;
+ const c={id:nextId++,homeId:home.id,destId:dest.id,color:home.color,colorIndex:home.colorIndex,path,i:0,t:0,angle:0,baseSpeed:2.3,velocity:0,done:false};
+ cars.push(c);return true;
+}
+function spawnExtraPair(){
+ const availableColors=[2,3,4].filter(ci=>!buildings.some(b=>b.type==='home'&&b.colorIndex===ci));
+ if(!availableColors.length)return;
+ const ci=availableColors[0],homeOpts=[],destOpts=[];
+ for(let y=1;y<ROWS-1;y++)for(let x=1;x<COLS-1;x++){
+  if(terrain[y][x]!=='grass'||inBuilding(x,y)||hasRoad(x,y))continue;
+  if(DIRS.some(d=>hasRoad(x+d[0],y+d[1])))homeOpts.push({x,y});
+ }
+ for(let y=1;y<ROWS-2;y++)for(let x=1;x<COLS-2;x++){
+  let ok=true;
+  for(let yy=y;yy<y+2;yy++)for(let xx=x;xx<x+2;xx++)if(!inside(xx,yy)||terrain[yy][xx]!=='grass'||inBuilding(xx,yy)||hasRoad(xx,yy))ok=false;
+  if(!ok)continue;
+  const test={x,y,w:2,h:2};
+  const around=[];
+  for(let xx=x;xx<x+2;xx++){around.push([xx,y-1],[xx,y+2])}
+  for(let yy=y;yy<y+2;yy++){around.push([x-1,yy],[x+2,yy])}
+  if(around.some(p=>inside(p[0],p[1])&&hasRoad(p[0],p[1])))destOpts.push(test);
+ }
+ for(let n=0;n<30&&homeOpts.length&&destOpts.length;n++){
+  const hp=homeOpts[Math.floor(Math.random()*homeOpts.length)],dp=destOpts[Math.floor(Math.random()*destOpts.length)];
+  const h={id:-1,type:'home',x:hp.x,y:hp.y,w:1,h:1,colorIndex:ci},d={id:-2,type:'dest',x:dp.x,y:dp.y,w:2,h:2,colorIndex:ci};
+  if(bestRoute(h,d)){const home=addBuilding('home',hp.x,hp.y,ci,1,1),dest=addBuilding('dest',dp.x,dp.y,ci,2,2);dest.pinTimer=5;home.spawnTimer=2;setMessage('새로운 색상의 집과 목적지가 도시 외곽에 생겼어요!');return}
+  homeOpts.splice(homeOpts.indexOf(hp),1);
+ }
+}
+function isSignalAllowed(car,next){
+ if(!signals.has(key(next.x,next.y)))return true;
+ const prev=car.path[car.i],vertical=prev.x===next.x;
+ const phase=Math.floor(gameTime/3.5)%2;
+ return vertical?phase===0:phase===1;
+}
+function rerouteCar(car){
+ const dest=buildings.find(b=>b.id===car.destId);if(!dest)return false;
+ const current=car.path[car.i];if(!current)return false;
+ const ends=accessCells(dest);let best=null;
+ ends.forEach(e=>{const p=findPath(current,e,car);if(p&&(!best||p.length<best.length))best=p});
+ if(best&&best.length>1){car.path=best;car.i=0;car.t=0;return true}
+ return false;
+}
+function updateCars(dt){
+ cars.forEach(car=>{
+  if(car.done)return;
+  if(!car.path[car.i+1]){
+   const dest=buildings.find(b=>b.id===car.destId);
+   if(dest&&dest.pins>0){dest.pins--;score+=10;if(dest.pins<=dest.cap)dest.warning=null}
+   car.done=true;return;
+  }
+  const next=car.path[car.i+1],cur=car.path[car.i];
+  if(!hasRoad(next.x,next.y)&&!motorwayBetween(cur,next)){if(!rerouteCar(car)){car.velocity=Math.max(0,car.velocity-dt*5);return}}
+  const blocked=occupiedCell(next.x,next.y,car)||!isSignalAllowed(car,next);
+  const fast=motorwayBetween(cur,next),inRound=roundabouts.has(key(cur.x,cur.y))||roundabouts.has(key(next.x,next.y));
+  const target=blocked?0:car.baseSpeed*(fast?2.1:1)*(inRound?.72:1);
+  car.velocity+=(target-car.velocity)*Math.min(1,dt*5.5);
+  if(!blocked&&car.velocity<.15)car.velocity=.15;
+  car.t+=car.velocity*dt;
+  const wanted=Math.atan2(next.y-cur.y,next.x-cur.x);
+  let diff=((wanted-car.angle+Math.PI*3)%(Math.PI*2))-Math.PI;
+  car.angle+=diff*Math.min(1,dt*7.5);
+  while(car.t>=1){car.t-=1;car.i++;if(!car.path[car.i+1])break}
+  if(car.i>=car.path.length-1){const dest=buildings.find(b=>b.id===car.destId);if(dest&&dest.pins>0){dest.pins--;score+=10;if(dest.pins<=dest.cap)dest.warning=null}car.done=true}
+ });
+ cars=cars.filter(c=>!c.done);
+}
+function updateSimulation(dt){
+ gameTime+=dt;
+ const dests=buildings.filter(b=>b.type==='dest');
+ const interval=Math.max(4.5,10.5-week*.35);
+ dests.forEach(d=>{
+  d.pinTimer-=dt;
+  if(d.pinTimer<=0){d.pins=Math.min(d.cap+2,d.pins+1);d.pinTimer=interval+Math.random()*2.5}
+  if(d.pins>d.cap){if(d.warning===null)d.warning=14;else d.warning-=dt;if(d.warning<=0){endGame(d);return}}
+  else d.warning=null;
+ });
+ if(gameOver)return;
+ buildings.filter(b=>b.type==='home').forEach(h=>{
+  h.spawnTimer-=dt;
+  if(h.spawnTimer<=0){
+   const dest=matchingDest(h);
+   const assigned=cars.filter(c=>c.destId===(dest&&dest.id)).length;
+   if(dest&&dest.pins>assigned&&cars.length<12)spawnCar(h,dest);
+   h.spawnTimer=Math.max(4.8,8.5-week*.12)+Math.random()*2.5;
+  }
+ });
+ updateCars(dt);
+ if(gameTime>=nextWeek){openWeeklySupply();return}
+ updateHud();
+}
+function endGame(dest){
+ gameOver=true;paused=true;$('finalScore').textContent=score;
+ $('overText').textContent='같은 색 목적지에 핀이 ' + (dest.pins) + '개 쌓인 뒤 경고 시간이 끝났어요. 도로를 더 연결하고 차량이 도착하도록 관리해 보세요.';
+ $('gameover').classList.add('show');$('pause').disabled=true;setMessage('도시 운영이 종료됐어요.');updateHud();
+}
+const supplyOptions=[
+ {id:'road',label:'도로 타일 +12',detail:'기본 도로를 12칸 보충',amount:12},
+ {id:'bridge',label:'다리 +3',detail:'물 위 도로 3칸 설치 가능',amount:3},
+ {id:'tunnel',label:'터널 +2',detail:'산 위 도로 2칸 설치 가능',amount:2},
+ {id:'motorway',label:'고속도로 +1',detail:'두 도로를 빠르게 연결',amount:1},
+ {id:'signal',label:'신호등 +1',detail:'교차로 통행 방향 제어',amount:1},
+ {id:'roundabout',label:'로터리 +1',detail:'교차로 흐름을 부드럽게 분산',amount:1}
+];
+function openWeeklySupply(){
+ if(supplyOpen||gameOver)return;
+ supplyOpen=true;paused=true;week++;nextWeek+=48;
+ $('supplyTitle').textContent='주간 보급 · ' + week + '주차';
+ const wrap=$('supplyChoices');wrap.innerHTML='';
+ supplyOptions.forEach(opt=>{
+  const b=document.createElement('button');
+  b.innerHTML='<strong>'+opt.label+'</strong><small>'+opt.detail+'</small>';
+  b.addEventListener('click',()=>chooseSupply(opt));
+  wrap.appendChild(b);
+ });
+ $('supply').classList.add('show');
+}
+function chooseSupply(opt){
+ resources[opt.id]+=opt.amount;
+ $('supply').classList.remove('show');supplyOpen=false;paused=false;
+ if(week%2===1)spawnExtraPair();
+ setMessage(opt.label+' 보급 완료! 계속 도로망을 관리하세요.');
+ updateHud();lastTime=performance.now();draw();
+}
+function tileOccupied(x,y){return occupiedCell(x,y,null)}
+function editCell(x,y){
+ if(!inside(x,y))return;
+ const k=key(x,y);
+ if(tool==='road'){
+  if(terrain[y][x]!=='grass'){setMessage('물에는 다리, 산에는 터널 도구를 사용하세요.');return}
+  if(inBuilding(x,y)){setMessage('건물 타일에는 도로를 놓을 수 없어요.');return}
+  if(!hasRoad(x,y)){if(resources.road<=0){setMessage('도로 타일이 부족해요. 주간 보급에서 도로를 선택하세요.');return}resources.road--;roads.add(k);builtRoads.add(k)}
+ }else if(tool==='bridge'||tool==='tunnel'){
+  const required=tool==='bridge'?'water':'mountain',res=tool;
+  if(terrain[y][x]!==required){setMessage(tool==='bridge'?'다리는 물 타일에만 설치할 수 있어요.':'터널은 산 타일에만 설치할 수 있어요.');return}
+  if(resources[res]<=0){setMessage('자원이 부족해요. 다음 주 보급을 기다려 주세요.');return}
+  if(inBuilding(x,y)){setMessage('건물 아래에는 설치할 수 없어요.');return}
+  resources[res]--;roads.add(k);builtRoads.add(k);if(tool==='bridge')bridges.add(k);else tunnels.add(k);
+ }else if(tool==='erase'){
+  if(tileOccupied(x,y)){setMessage('차량이 통과 중인 도로는 철거할 수 없어요.');return}
+  if(inBuilding(x,y)){setMessage('건물은 철거할 수 없어요.');return}
+  if(roads.has(k)){roads.delete(k);if(builtRoads.has(k)){resources.road++;builtRoads.delete(k)}if(bridges.has(k)){bridges.delete(k);resources.bridge++}if(tunnels.has(k)){tunnels.delete(k);resources.tunnel++}}
+  signals.delete(k);roundabouts.delete(k);
+  motorways=motorways.filter(m=>{const hit=(m.a.x===x&&m.a.y===y)||(m.b.x===x&&m.b.y===y);if(hit)resources.motorway++;return !hit});
+ }else if(tool==='signal'||tool==='roundabout'){
+  if(!hasRoad(x,y)){setMessage('먼저 도로를 설치한 뒤 교차로 칸에 시설을 놓으세요.');return}
+  const set=tool==='signal'?signals:roundabouts;
+  if(set.has(k)){set.delete(k);resources[tool]++;return}
+  if(resources[tool]<=0){setMessage('해당 특수 시설 자원이 부족해요.');return}
+  if(tool==='signal'&&roundabouts.has(k)||tool==='roundabout'&&signals.has(k)){setMessage('한 칸에는 신호등과 로터리를 동시에 놓을 수 없어요.');return}
+  resources[tool]--;set.add(k);
+ }else if(!playing){
+  if(inBuilding(x,y)||hasRoad(x,y)){setMessage('도로와 건물이 있는 칸은 지형을 바꿀 수 없어요.');return}
+  terrain[y][x]=tool;
+ }
+ updateHud();draw();
+}
+function handleMotorway(x,y){
+ if(!hasRoad(x,y)){setMessage('고속도로의 시작과 끝은 기존 도로 위에 지정해야 해요.');return}
+ if(!motorwayFirst){motorwayFirst={x,y};setMessage('시작점 지정 완료. 이제 고속도로의 끝 도로를 누르세요.');draw();return}
+ if(motorwayFirst.x===x&&motorwayFirst.y===y){motorwayFirst=null;setMessage('고속도로 지정을 취소했어요.');draw();return}
+ if(resources.motorway<=0){motorwayFirst=null;setMessage('고속도로 자원이 부족해요.');return}
+ if(motorways.some(m=>(m.a.x===motorwayFirst.x&&m.a.y===motorwayFirst.y)||(m.b.x===motorwayFirst.x&&m.b.y===motorwayFirst.y)||(m.a.x===x&&m.a.y===y)||(m.b.x===x&&m.b.y===y))){motorwayFirst=null;setMessage('이미 고속도로가 연결된 도로예요.');return}
+ motorways.push({a:motorwayFirst,b:{x,y}});resources.motorway--;motorwayFirst=null;updateHud();draw();setMessage('고속도로가 연결됐어요. 차량은 이 구간을 빠르게 통과해요.');
+}
+function pointToCell(e){
+ const r=canvas.getBoundingClientRect(),w=r.width,h=r.height,sx=e.clientX-r.left,sy=e.clientY-r.top;
+ const wx=(sx-w/2-panX)/zoom+w/2,wy=(sy-h/2-panY)/zoom+h/2;
+ return{x:Math.floor((wx-ox)/cell),y:Math.floor((wy-oy)/cell)};
+}
+function paintAt(e){
+ const p=pointToCell(e);if(!inside(p.x,p.y))return;
+ const k=key(p.x,p.y);if(k===lastPaintKey)return;lastPaintKey=k;
+ if(tool==='motorway'){handleMotorway(p.x,p.y);return}
+ if(['grass','water','mountain','tree'].includes(tool)&&playing){setMessage('지형 편집은 게임 시작 전에만 가능해요.');return}
+ editCell(p.x,p.y);
+}
+function pinchInfo(){
+ const pts=Array.from(pointers.values());if(pts.length<2)return null;
+ const dx=pts[1].x-pts[0].x,dy=pts[1].y-pts[0].y;
+ return{distance:Math.hypot(dx,dy),midX:(pts[0].x+pts[1].x)/2,midY:(pts[0].y+pts[1].y)/2};
+}
+canvas.addEventListener('pointerdown',function(e){
+ e.preventDefault();canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pointers.size===1){dragging=true;lastPaintKey='';paintAt(e)}
+ else if(pointers.size===2){
+  dragging=false;const m=pinchInfo(),r=canvas.getBoundingClientRect(),w=r.width,h=r.height;
+  pinchStart={distance:m.distance,zoom:zoom,anchorX:(m.midX-r.left-w/2-panX)/zoom+w/2,anchorY:(m.midY-r.top-h/2-panY)/zoom+h/2};
+ }
+});
+canvas.addEventListener('pointermove',function(e){
+ if(!pointers.has(e.pointerId))return;
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pointers.size>=2&&pinchStart){
+  const m=pinchInfo(),r=canvas.getBoundingClientRect(),w=r.width,h=r.height;
+  zoom=Math.max(.58,Math.min(3.4,pinchStart.zoom*m.distance/Math.max(1,pinchStart.distance)));
+  panX=m.midX-r.left-w/2-(pinchStart.anchorX-w/2)*zoom;
+  panY=m.midY-r.top-h/2-(pinchStart.anchorY-h/2)*zoom;
+  draw();
+ }else if(dragging)paintAt(e);
+});
+function pointerEnd(e){pointers.delete(e.pointerId);if(pointers.size<2)pinchStart=null;dragging=pointers.size===1;lastPaintKey=''}
+canvas.addEventListener('pointerup',pointerEnd);canvas.addEventListener('pointercancel',pointerEnd);
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+function drawTerrain(){
+ const w=stage.clientWidth,h=stage.clientHeight;
  ctx.fillStyle='#8fc9c5';ctx.fillRect(0,0,w,h);
- ctx.save();ctx.beginPath();
- ctx.moveTo(w*.04,h*.04);ctx.bezierCurveTo(w*.22,h*.01,w*.25,h*.10,w*.43,h*.06);
- ctx.bezierCurveTo(w*.59,h*.01,w*.69,h*.10,w*.83,h*.04);
- ctx.bezierCurveTo(w*.96,h*.02,w*.98,h*.20,w*.95,h*.34);
- ctx.bezierCurveTo(w*.91,h*.49,w*.99,h*.62,w*.91,h*.78);
- ctx.bezierCurveTo(w*.85,h*.95,w*.70,h*.91,w*.57,h*.94);
- ctx.bezierCurveTo(w*.40,h*.98,w*.29,h*.91,w*.17,h*.95);
- ctx.bezierCurveTo(w*.02,h*.91,w*.04,h*.76,w*.06,h*.62);
- ctx.bezierCurveTo(w*.00,h*.46,w*.09,h*.30,w*.04,h*.18);
- ctx.closePath();ctx.fillStyle='#f4edcf';ctx.shadowColor='#416f6750';ctx.shadowBlur=14;ctx.shadowOffsetY=5;ctx.fill();ctx.restore();
- for(let i=0;i<42;i++){const x=(Math.sin(i*91.7)*.5+.5)*w*.84+w*.08,y=(Math.sin(i*37.1+2)*.5+.5)*h*.82+h*.08;const gx=Math.floor((x-ox)/cell),gy=Math.floor((y-oy)/cell);if(inside(gx,gy)&&terrain[gy][gx]!=='water'&&terrain[gy][gx]!=='tree'&&i%3===0){ctx.fillStyle='#dce7b8';ctx.beginPath();ctx.arc(x,y,cell*.10,0,Math.PI*2);ctx.fill()}}
- for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const px=ox+x*cell,py=oy+y*cell,t=terrain[y][x];if(t==='water'){ctx.fillStyle='#8fc9c5';ctx.fillRect(px,py,cell+.5,cell+.5)}if(t==='tree'){ctx.fillStyle='#dce8b8';ctx.beginPath();ctx.arc(px+cell*.5,py+cell*.5,cell*.46,0,Math.PI*2);ctx.fill();ctx.fillStyle='#7fae78';ctx.beginPath();ctx.arc(px+cell*.5,py+cell*.5,cell*.25,0,Math.PI*2);ctx.fill();ctx.fillStyle='#9bc58c';ctx.beginPath();ctx.arc(px+cell*.42,py+cell*.39,cell*.13,0,Math.PI*2);ctx.fill()}}
- ctx.lineCap='round';ctx.lineJoin='round';const drawn=new Set();
- for(const k of roads){const [x,y]=k.split(',').map(Number),cx=ox+(x+.5)*cell,cy=oy+(y+.5)*cell;for(const [dx,dy] of DIRS){const nk=key(x+dx,y+dy);if(!roadAt(x+dx,y+dy))continue;const pair=[k,nk].sort().join('|');if(drawn.has(pair))continue;drawn.add(pair);ctx.strokeStyle='#c8b99a';ctx.lineWidth=cell*.78;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+dx*cell,cy+dy*cell);ctx.stroke();ctx.strokeStyle='#fff9e8';ctx.lineWidth=cell*.62;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+dx*cell,cy+dy*cell);ctx.stroke()}}
- for(const k of roads){const [x,y]=k.split(',').map(Number);ctx.fillStyle='#fff9e8';ctx.beginPath();ctx.arc(ox+(x+.5)*cell,oy+(y+.5)*cell,cell*.31,0,Math.PI*2);ctx.fill()}
- for(const b of buildings){const px=ox+b.x*cell,py=oy+b.y*cell,s=cell*.92;ctx.save();ctx.shadowColor='#5b665044';ctx.shadowBlur=cell*.24;ctx.shadowOffsetY=cell*.13;rounded(px+cell*.04,py+cell*.02,s,s*.88,cell*.17,b.type==='home'?'#d84f67':'#e7a34d');ctx.restore();rounded(px+cell*.13,py+cell*.10,s*.80,s*.70,cell*.12,b.type==='home'?'#ef7890':'#f5c779');ctx.fillStyle='#fff8e8';ctx.font=(cell*.48)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(b.type==='home'?'●':'✦',px+cell*.50,py+cell*.44)}
- for(const c of cars){let rx=c.x,ry=c.y;if(c.index<c.path.length){const prev=c.index===0?{x:c.from.x,y:c.from.y}:c.path[c.index-1],next=c.path[c.index];rx=prev.x+(next.x-prev.x)*c.progress;ry=prev.y+(next.y-prev.y)*c.progress}const px=ox+(rx+.5)*cell,py=oy+(ry+.5)*cell;ctx.save();ctx.translate(px,py);ctx.rotate(c.angle);ctx.shadowColor='#34483d55';ctx.shadowBlur=cell*.16;ctx.shadowOffsetY=cell*.08;rounded(-cell*.39,-cell*.22,cell*.78,cell*.44,cell*.15,c.color);ctx.shadowBlur=0;rounded(-cell*.10,-cell*.17,cell*.29,cell*.34,cell*.07,'#e9f3e8');ctx.fillStyle='#38453e';ctx.fillRect(-cell*.27,-cell*.27,cell*.15,cell*.07);ctx.fillRect(cell*.12,-cell*.27,cell*.15,cell*.07);ctx.restore()}
+ // Soft sea highlights.
+ for(let i=0;i<35;i++){const x=(Math.sin(i*84.31)*.5+.5)*w,y=(Math.sin(i*31.77+2)*.5+.5)*h;ctx.strokeStyle='#c4e4dc66';ctx.lineWidth=1.1;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+cell*.22,y-cell*.08,x+cell*.48,y);ctx.stroke()}
+ for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+  const px=ox+x*cell,py=oy+y*cell,t=terrain[y][x],pad=cell*.035;
+  if(t==='water'){
+   rounded(px+pad,py+pad,cell-pad*2,cell-pad*2,cell*.18,'#82c3c0');
+   ctx.strokeStyle='#c7e7df88';ctx.lineWidth=Math.max(1,cell*.035);ctx.beginPath();ctx.moveTo(px+cell*.2,py+cell*.45);ctx.quadraticCurveTo(px+cell*.48,py+cell*.32,px+cell*.78,py+cell*.45);ctx.stroke();
+  }else if(t==='mountain'){
+   rounded(px+pad,py+pad,cell-pad*2,cell-pad*2,cell*.17,'#c7c6b7');
+   ctx.fillStyle='#969c91';ctx.beginPath();ctx.moveTo(px+cell*.18,py+cell*.76);ctx.lineTo(px+cell*.49,py+cell*.18);ctx.lineTo(px+cell*.81,py+cell*.76);ctx.closePath();ctx.fill();
+   ctx.fillStyle='#f3f0df';ctx.beginPath();ctx.moveTo(px+cell*.49,py+cell*.18);ctx.lineTo(px+cell*.38,py+cell*.43);ctx.lineTo(px+cell*.51,py+cell*.38);ctx.lineTo(px+cell*.61,py+cell*.43);ctx.closePath();ctx.fill();
+  }else if(t==='tree'){
+   rounded(px+pad,py+pad,cell-pad*2,cell-pad*2,cell*.17,'#c5d9a9');
+   ctx.fillStyle='#7eaa78';ctx.beginPath();ctx.arc(px+cell*.5,py+cell*.52,cell*.31,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='#9fc58a';ctx.beginPath();ctx.arc(px+cell*.39,py+cell*.39,cell*.16,0,Math.PI*2);ctx.fill();
+  }else{
+   rounded(px+pad,py+pad,cell-pad*2,cell-pad*2,cell*.16,'#dce9c5');
+   ctx.fillStyle='#d1e3b9';ctx.beginPath();ctx.arc(px+cell*.2,py+cell*.72,cell*.045,0,Math.PI*2);ctx.fill();
+  }
+  if(x===0||y===0||x===COLS-1||y===ROWS-1){ctx.strokeStyle='#aacfc2';ctx.lineWidth=1;ctx.strokeRect(px,py,cell,cell)}
+ }
 }
-function cellAt(e){const r=canvas.getBoundingClientRect(),w=r.width,h=r.height,sx=e.clientX-r.left,sy=e.clientY-r.top,wx=(sx-w/2-panX)/zoom+w/2,wy=(sy-h/2-panY)/zoom+h/2;return{x:Math.floor((wx-ox)/cell),y:Math.floor((wy-oy)/cell)}}
-function buildingAt(x,y){return buildings.find(b=>b.x===x&&b.y===y)}
-function paint(e){const {x,y}=cellAt(e);if(!inside(x,y))return;const k=key(x,y);if(k===lastCell)return;lastCell=k;if(tool==='road'){if(terrain[y][x]!=='water'&&!buildingAt(x,y))roads.add(k)}else if(tool==='erase'){roads.delete(k);if(!playing&&!buildingAt(x,y))terrain[y][x]='grass'}else if(!playing&&!buildingAt(x,y)){terrain[y][x]=tool;roads.delete(k)}draw()}
-function pinchMetrics(){const pts=[...pointers.values()];if(pts.length<2)return null;const dx=pts[1].x-pts[0].x,dy=pts[1].y-pts[0].y;return{distance:Math.hypot(dx,dy),midX:(pts[0].x+pts[1].x)/2,midY:(pts[0].y+pts[1].y)/2}}
-canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===1){drag=true;lastCell='';paint(e)}else if(pointers.size===2){drag=false;const m=pinchMetrics(),r=canvas.getBoundingClientRect(),w=r.width,h=r.height;pinchStart={distance:m.distance,zoom,panX,panY,anchorX:(m.midX-r.left-w/2-panX)/zoom+w/2,anchorY:(m.midY-r.top-h/2-panY)/zoom+h/2};}});
-canvas.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size>=2&&pinchStart){const m=pinchMetrics(),r=canvas.getBoundingClientRect(),w=r.width,h=r.height;zoom=Math.max(.65,Math.min(3.2,pinchStart.zoom*m.distance/Math.max(1,pinchStart.distance)));panX=m.midX-r.left-w/2-(pinchStart.anchorX-w/2)*zoom;panY=m.midY-r.top-h/2-(pinchStart.anchorY-h/2)*zoom;draw()}else if(drag)paint(e)});
-function endPointer(e){pointers.delete(e.pointerId);if(pointers.size<2)pinchStart=null;drag=pointers.size===1;lastCell=''}
-canvas.addEventListener('pointerup',endPointer);canvas.addEventListener('pointercancel',endPointer);
-function accessCells(b){return DIRS.map(([dx,dy])=>({x:b.x+dx,y:b.y+dy})).filter(p=>inside(p.x,p.y)&&roadAt(p.x,p.y))}
-function findPath(start,end){const q=[start],prev=new Map([[key(start.x,start.y),null]]);let found=false;while(q.length){const p=q.shift();if(p.x===end.x&&p.y===end.y){found=true;break}for(const [dx,dy] of DIRS){const nx=p.x+dx,ny=p.y+dy,k=key(nx,ny);if(inside(nx,ny)&&roadAt(nx,ny)&&!prev.has(k)){prev.set(k,key(p.x,p.y));q.push({x:nx,y:ny})}}}if(!found)return[];let out=[],cur=key(end.x,end.y);while(cur){const [x,y]=cur.split(',').map(Number);out.unshift({x,y});cur=prev.get(cur)}return out}
-function randomBuilding(type,exclude=[]){const options=[];for(let y=1;y<ROWS-1;y++)for(let x=1;x<COLS-1;x++){if(terrain[y][x]!=='grass'||buildingAt(x,y)||exclude.some(p=>p.x===x&&p.y===y))continue;const near=DIRS.some(([dx,dy])=>roadAt(x+dx,y+dy));if(near)options.push({x,y,type,id:Math.random()})}return options.length?options[Math.floor(Math.random()*options.length)]:null}
-function createTrip(){const home=randomBuilding('home');if(!home)return false;const shop=randomBuilding('shop',[home]);if(!shop)return false;const a=accessCells(home),b=accessCells(shop);let best=null;for(const s of a)for(const t of b){const p=findPath(s,t);if(p.length&&(!best||p.length<best.path.length))best={start:s,end:t,path:p}}if(!best)return false;buildings.push(home,shop);cars.push({x:home.x,y:home.y,from:home,to:shop,path:best.path,index:0,progress:0,speed:.9+Math.random()*.25,color:['#e7a34e','#6e9eb3','#d97869','#8e80ae'][Math.floor(Math.random()*4)],angle:Math.atan2(best.start.y-home.y,best.start.x-home.x),start:best.start,end:best.end});return true}
-function buildStarterCity(){
- // Give every new game a ready-to-play road network and two connected destinations.
- roads.clear();buildings=[];cars=[];
- const route=[];
- for(let x=5;x<=16;x++)route.push({x,y:12});
- for(let y=7;y<=12;y++)if(y!==12)route.push({x:10,y});
- route.forEach(p=>{if(inside(p.x,p.y)&&terrain[p.y][p.x]!=='water')roads.add(key(p.x,p.y))});
- // Make sure the starter road is continuous even if the player painted water there.
- for(let x=5;x<=16;x++)terrain[12][x]='grass';
- for(let y=7;y<=12;y++)terrain[y][10]='grass';
- const homes=[{x:4,y:12,type:'home'},{x:17,y:12,type:'shop'}];
- homes.forEach(b=>{if(inside(b.x,b.y))buildings.push(b)});
- // Put a second pair beside the branch when space permits.
- if(terrain[6][10]!=='water'&&!buildings.some(b=>b.x===10&&b.y===6))buildings.push({x:10,y:6,type:'home'});
- if(terrain[6][11]!=='water'&&!buildings.some(b=>b.x===11&&b.y===6))buildings.push({x:11,y:6,type:'shop'});
- const p=findPath({x:5,y:12},{x:16,y:12});
- if(p.length)cars.push({x:4,y:12,from:{x:4,y:12},to:{x:17,y:12},path:p,index:0,progress:0,speed:1,color:'#e7a34e',angle:0,start:{x:5,y:12},end:{x:16,y:12}});
+function drawRoads(){
+ // Road connections are drawn as broad continuous ribbons with rounded joints.
+ ctx.lineCap='round';ctx.lineJoin='round';
+ const drawn=new Set();
+ roads.forEach(k=>{
+  const a=k.split(',').map(Number),x=a[0],y=a[1];
+  DIRS.forEach(d=>{
+   const nx=x+d[0],ny=y+d[1],nk=key(nx,ny);if(!hasRoad(nx,ny))return;
+   const pair=[k,nk].sort().join('|');if(drawn.has(pair))return;drawn.add(pair);
+   const x1=ox+(x+.5)*cell,y1=oy+(y+.5)*cell,x2=ox+(nx+.5)*cell,y2=oy+(ny+.5)*cell;
+   ctx.strokeStyle='#b9aa8d';ctx.lineWidth=cell*.72;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+   ctx.strokeStyle='#fff8e5';ctx.lineWidth=cell*.60;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+   if(bridges.has(k)||bridges.has(nk)){ctx.strokeStyle='#b58b57';ctx.lineWidth=Math.max(1.4,cell*.055);ctx.setLineDash([cell*.17,cell*.11]);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([])}
+   if(tunnels.has(k)||tunnels.has(nk)){ctx.strokeStyle='#8b8c83';ctx.lineWidth=Math.max(1.5,cell*.09);ctx.setLineDash([cell*.13,cell*.11]);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([])}
+  });
+ });
+ roads.forEach(k=>{
+  const a=k.split(',').map(Number),x=a[0],y=a[1],px=ox+(x+.5)*cell,py=oy+(y+.5)*cell;
+  ctx.fillStyle='#fff8e5';ctx.beginPath();ctx.arc(px,py,cell*.30,0,Math.PI*2);ctx.fill();
+ });
+ motorways.forEach(m=>{
+  const x1=ox+(m.a.x+.5)*cell,y1=oy+(m.a.y+.5)*cell,x2=ox+(m.b.x+.5)*cell,y2=oy+(m.b.y+.5)*cell;
+  ctx.strokeStyle='#e7a34e';ctx.lineWidth=cell*.36;ctx.lineCap='round';ctx.setLineDash([cell*.34,cell*.2]);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#fff7e5';[m.a,m.b].forEach(p=>{ctx.beginPath();ctx.arc(ox+(p.x+.5)*cell,oy+(p.y+.5)*cell,cell*.36,0,Math.PI*2);ctx.fill()});
+ });
+ signals.forEach(k=>{const p=k.split(',').map(Number),x=ox+(p[0]+.5)*cell,y=oy+(p[1]+.5)*cell;rounded(x-cell*.20,y-cell*.24,cell*.40,cell*.48,cell*.09,'#4a514b');['#e75a50','#e9b84e','#73bd76'].forEach((c,i)=>{ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y-cell*.13+i*cell*.13,cell*.055,0,Math.PI*2);ctx.fill()})});
+ roundabouts.forEach(k=>{const p=k.split(',').map(Number),x=ox+(p[0]+.5)*cell,y=oy+(p[1]+.5)*cell;ctx.strokeStyle='#78a8a0';ctx.lineWidth=cell*.12;ctx.beginPath();ctx.arc(x,y,cell*.28,0,Math.PI*1.65);ctx.stroke();ctx.fillStyle='#fff8e5';ctx.beginPath();ctx.arc(x,y,cell*.13,0,Math.PI*2);ctx.fill()});
 }
-function start(){if(playing)return;if(roads.size<2||!buildings.length){buildStarterCity()}if(!cars.length&&!createTrip()){msg.textContent='기본 도시를 만들었어요. 도로를 추가해 목적지를 연결해 보세요.';return}playing=true;paused=false;$('pause').disabled=false;$('start').disabled=true;hint.textContent='도시가 시작됐어요 · 도로를 추가하거나 교통 흐름을 관리하세요.';msg.textContent='기본 도로와 건물이 준비됐어요. 자동차가 자동으로 움직입니다.';lastSpawn=performance.now();lastFrame=performance.now();loop(lastFrame)}
-function loop(now){if(!playing)return;const dt=Math.min((now-lastFrame)/1000,.05);lastFrame=now;if(!paused){for(const c of cars){if(c.index>=c.path.length){continue}const target=c.path[c.index];const dx=target.x-c.x,dy=target.y-c.y;c.angle=Math.atan2(dy,dx);c.progress+=dt*c.speed*1.35;while(c.progress>=1&&c.index<c.path.length){c.progress-=1;c.x=target.x;c.y=target.y;c.index++;if(c.index<c.path.length){const n=c.path[c.index];c.angle=Math.atan2(n.y-c.y,n.x-c.x)}}if(c.index>=c.path.length){score+=10;scoreEl.textContent=score;c.x=c.to.x;c.y=c.to.y;c.done=true}}cars=cars.filter(c=>!c.done);if(now-lastSpawn>14000&&cars.length<7){if(createTrip())lastSpawn=now;else lastSpawn=now-9000}waitEl.textContent=buildings.filter(b=>b.type==='home').length;carsEl.textContent=cars.length;draw()}raf=requestAnimationFrame(loop)}
-document.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>{selectTool(b.dataset.tool);hint.textContent=playing?'도로를 추가하거나 지우며 교통 흐름을 바꿔보세요.':'선택한 도구로 지형과 도로를 그려보세요.'}));
-$('start').addEventListener('click',start);$('pause').addEventListener('click',()=>{paused=!paused;$('pause').textContent=paused?'계속하기':'일시정지';msg.textContent=paused?'도시를 잠시 멈췄어요.':'도시가 다시 움직여요.';lastFrame=performance.now()});$('reset').addEventListener('click',fresh);
-fresh();new ResizeObserver(resize).observe(stage);
+function drawBuildings(){
+ buildings.forEach(b=>{
+  const x=ox+b.x*cell,y=oy+b.y*cell,w=b.w*cell,h=b.h*cell,c=b.color;
+  if(b.type==='home'){
+   ctx.save();ctx.shadowColor='#52614a44';ctx.shadowBlur=cell*.18;ctx.shadowOffsetY=cell*.1;
+   rounded(x+cell*.08,y+cell*.12,cell*.84,cell*.78,cell*.16,c);ctx.restore();
+   ctx.fillStyle=PALE_LIGHT[b.colorIndex%PALE_LIGHT.length];ctx.beginPath();ctx.moveTo(x+cell*.08,y+cell*.38);ctx.lineTo(x+cell*.5,y+cell*.04);ctx.lineTo(x+cell*.92,y+cell*.38);ctx.closePath();ctx.fill();
+   rounded(x+cell*.40,y+cell*.49,cell*.20,cell*.40,cell*.045,'#fff4dc');
+   rounded(x+cell*.17,y+cell*.48,cell*.16,cell*.16,cell*.035,'#fff4dc');
+  }else{
+   ctx.save();ctx.shadowColor='#52614a44';ctx.shadowBlur=cell*.22;ctx.shadowOffsetY=cell*.12;
+   rounded(x+cell*.06,y+cell*.12,w-cell*.12,h-cell*.18,cell*.20,c);ctx.restore();
+   rounded(x+cell*.14,y+cell*.20,w-cell*.28,h-cell*.32,cell*.12,PALE_LIGHT[b.colorIndex%PALE_LIGHT.length]);
+   rounded(x+cell*.22,y+cell*.30,w-cell*.44,h*.17,cell*.045,'#fffaf0');
+   ctx.fillStyle='#60786c';ctx.font='800 '+Math.max(7,cell*.24)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('DESTINATION',x+w*.5,y+h*.66);
+   for(let i=0;i<b.pins;i++){
+    const row=Math.floor(i/4),col=i%4,total=Math.min(4,b.pins-row*4);
+    const start=x+w*.5-total*cell*.105+(cell*.21)*.5;
+    const px=start+col*cell*.21,py=y+cell*.07+row*cell*.18;
+    ctx.fillStyle=b.color;ctx.beginPath();ctx.arc(px,py,cell*.075,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#fffdf4';ctx.lineWidth=cell*.025;ctx.stroke();
+   }
+   if(b.warning!==null&&b.warning!==undefined){
+    const cx=x+w-cell*.19,cy=y+cell*.20,r=cell*.15;
+    ctx.strokeStyle='#f1e5c8';ctx.lineWidth=cell*.07;ctx.beginPath();ctx.arc(cx,cy,r,-Math.PI/2,Math.PI*1.5);ctx.stroke();
+    ctx.strokeStyle='#d9584f';ctx.beginPath();ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.max(0,b.warning/14));ctx.stroke();
+   }
+  }
+ });
+}
+function drawCars(){
+ cars.forEach(c=>{
+  const a=c.path[c.i],b=c.path[c.i+1];if(!a)return;
+  let x=a.x,y=a.y,ang=c.angle;
+  if(b){x=a.x+(b.x-a.x)*c.t;y=a.y+(b.y-a.y)*c.t;const target=Math.atan2(b.y-a.y,b.x-a.x);let d=((target-ang+Math.PI*3)%(Math.PI*2))-Math.PI;ang+=d*.55}
+  const px=ox+(x+.5)*cell,py=oy+(y+.5)*cell;
+  ctx.save();ctx.translate(px,py);ctx.rotate(ang);
+  ctx.shadowColor='#34483d55';ctx.shadowBlur=cell*.16;ctx.shadowOffsetY=cell*.08;
+  rounded(-cell*.38,-cell*.22,cell*.76,cell*.44,cell*.14,c.color);ctx.shadowBlur=0;
+  rounded(-cell*.09,-cell*.17,cell*.27,cell*.34,cell*.065,'#eff5e9');
+  ctx.fillStyle='#3d4943';ctx.fillRect(-cell*.25,-cell*.26,cell*.13,cell*.06);ctx.fillRect(cell*.12,-cell*.26,cell*.13,cell*.06);
+  ctx.fillStyle='#fff4cf';ctx.beginPath();ctx.arc(cell*.31,0,cell*.045,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+ });
+}
+function draw(){
+ if(!terrain||!canvas.width)return;
+ const w=stage.clientWidth,h=stage.clientHeight,d=Math.min(devicePixelRatio||1,2);
+ ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);
+ ctx.save();ctx.translate(w/2+panX,h/2+panY);ctx.scale(zoom,zoom);ctx.translate(-w/2,-h/2);
+ drawTerrain();drawRoads();drawBuildings();drawCars();
+ if(motorwayFirst){const x=ox+(motorwayFirst.x+.5)*cell,y=oy+(motorwayFirst.y+.5)*cell;ctx.strokeStyle='#f3b44f';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,cell*.56,0,Math.PI*2);ctx.stroke()}
+ ctx.restore();
+}
+function resize(){
+ const r=stage.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);
+ canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d);
+ const pad=16;cell=Math.min(25,(r.width-pad*2)/COLS,(r.height-pad*2)/ROWS);
+ ox=(r.width-COLS*cell)/2;oy=(r.height-ROWS*cell)/2;
+ draw();
+}
+function loop(now){
+ if(!playing||gameOver)return;
+ const dt=Math.min(.05,Math.max(0,(now-lastTime)/1000));lastTime=now;
+ if(!paused&&!supplyOpen)updateSimulation(dt);
+ draw();updateHud();
+ raf=requestAnimationFrame(loop);
+}
+document.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>selectTool(b.dataset.tool)));
+$('start').addEventListener('click',startCity);
+$('pause').addEventListener('click',()=>{
+ if(!playing||gameOver||supplyOpen)return;
+ paused=!paused;$('pause').textContent=paused?'계속하기':'일시정지';
+ setMessage(paused?'도시를 일시정지했어요.':'도시가 다시 움직여요.');lastTime=performance.now();draw();
+});
+$('restart').addEventListener('click',()=>{clearGame();startCity()});
+clearGame();
+const ro=new ResizeObserver(resize);ro.observe(stage);
+window.addEventListener('orientationchange',()=>setTimeout(resize,150));
 })();
-</script></body></html>
+</script>
+</body>
+</html>
