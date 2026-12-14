@@ -170,11 +170,11 @@ function neighbors(p){
 }
 function occupiedCell(x,y,ignore){
  return cars.some(c=>{
-  if(c===ignore||c.done||c.state==='parked'||c.state==='turning'||!c.path||!c.path[c.i])return false;
+  if(c===ignore||c.done||['parkAlign','idle','exitTurn','merge','parked','turning'].includes(c.state)||!c.path||!c.path[c.i])return false;
   const cur=c.path[c.i],next=c.path[c.i+1];
-  // Only reserve a tile when the other vehicle is stopped there or almost entering it.
+  // Only reserve a tile when a moving vehicle has actually stopped there or is almost entering it.
   if(cur.x===x&&cur.y===y&&c.velocity<.16)return true;
-  if(next&&next.x===x&&next.y===y&&c.t>.78)return true;
+  if(next&&next.x===x&&next.y===y&&c.t>.84)return true;
   return false;
  });
 }
@@ -298,8 +298,17 @@ function steerVehicle(car,targetAngle,dt){
 function finishDestinationStop(car){
  const last=car.path[car.path.length-1];
  if(!last)return;
- car.x=last.x;car.y=last.y;
  car.parkCell={x:last.x,y:last.y};
+ const dest=buildings.find(b=>b.id===car.destId);
+ let parkX=last.x,parkY=last.y;
+ // Nudge the parking slot toward the destination facade, clear of the through-lane.
+ if(dest){
+  if(last.y<dest.y)parkY+=.18;
+  else if(last.y>=dest.y+dest.h)parkY-=.18;
+  else if(last.x<dest.x)parkX+=.18;
+  else parkX-=.18;
+ }
+ car.parkX=parkX;car.parkY=parkY;car.x=parkX;car.y=parkY;
  car.parkAngle=car.angle;
  car.velocity=0;car.phase='park-align';car.phaseTimer=.22;car.state='parkAlign';
 }
@@ -311,7 +320,7 @@ function collectDestinationPin(car){
 }
 function beginExitTurn(car){
  car.state='exitTurn';car.phase='exit-turn';car.phaseTimer=0;
- car.turnStartAngle=car.angle;car.turnElapsed=0;car.turnDuration=1.05;
+ car.turnStartAngle=car.angle;car.turnElapsed=0;car.turnDuration=Math.max(1.25,Math.PI*1.5/(car.maxTurnRate||3.8));
  car.turnStartX=car.x;car.turnStartY=car.y;
  car.turnRadius=.085;
 }
@@ -319,7 +328,7 @@ function updateCars(dt){
  cars.forEach(car=>{
   // Parking approach alignment: settle in the marked bay and align with the incoming lane.
   if(car.state==='parkAlign'){
-   car.x=car.parkCell.x;car.y=car.parkCell.y;
+   car.x=car.parkX;car.y=car.parkY;
    steerVehicle(car,car.parkAngle,dt);
    car.phaseTimer-=dt;
    if(car.phaseTimer<=0){car.angle=car.parkAngle;car.state='idle';car.phase='collect';car.phaseTimer=.34}
@@ -354,10 +363,10 @@ function updateCars(dt){
   if(car.state==='merge'){
    car.phaseTimer-=dt;
    const t=1-Math.max(0,car.phaseTimer)/.18;
-   car.x=car.mergeStartX+(car.parkCell.x-car.mergeStartX)*Math.min(1,t);
-   car.y=car.mergeStartY+(car.parkCell.y-car.mergeStartY)*Math.min(1,t);
+   car.x=car.mergeStartX+(car.parkX-car.mergeStartX)*Math.min(1,t);
+   car.y=car.mergeStartY+(car.parkY-car.mergeStartY)*Math.min(1,t);
    if(car.phaseTimer<=0){
-    car.x=car.parkCell.x;car.y=car.parkCell.y;
+    car.x=car.parkX;car.y=car.parkY;
     car.path=car.path.slice().reverse();car.i=0;car.t=0;
     car.state='returning';car.phase='cruise';car.destId=car.homeId;
     car.velocity=0;car.collected=false;
