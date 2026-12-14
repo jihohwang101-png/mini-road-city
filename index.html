@@ -586,11 +586,12 @@ function drawCars(){
   if(b){x=a.x+(b.x-a.x)*c.t;y=a.y+(b.y-a.y)*c.t}
   const px=ox+(x+.5)*cell,py=oy+(y+.5)*cell;
   let ang=c.angle;
-  let lane=0;
-  if(b){const dx=b.x-a.x,dy=b.y-a.y;lane=1;const sideX=-dy,sideY=dx;const lx=px+sideX*cell*.105,ly=py+sideY*cell*.105;ctx.save();ctx.translate(lx,ly)}
+  // Narrow two-way lanes: opposing cars sit side-by-side with clearance at junctions.
+  if(b){const dx=b.x-a.x,dy=b.y-a.y;const sideX=-dy,sideY=dx;const lx=px+sideX*cell*.115,ly=py+sideY*cell*.115;ctx.save();ctx.translate(lx,ly)}
   else ctx.save();
   ctx.rotate(ang);
-  const length=cell*.58,width=cell*.31;
+  // Compact top-down vehicle footprint leaves room for two cars across one road.
+  const length=cell*.40,width=cell*.18;
   ctx.shadowColor='#34483d55';ctx.shadowBlur=cell*.12;ctx.shadowOffsetY=cell*.045;
   rounded(-length*.5,-width*.5,length,width,width*.22,c.color);
   ctx.shadowBlur=0;ctx.shadowOffsetY=0;
