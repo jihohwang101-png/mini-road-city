@@ -291,36 +291,52 @@ function angleDifference(target,current){
 }
 function steerVehicle(car,targetAngle,dt){
  let diff=angleDifference(targetAngle,car.angle);
- if(Math.abs(diff)<.03){car.angle=targetAngle;return}
+ if(Math.abs(diff)<.03){car.angle=targetAngle;return true}
  const maxStep=(car.maxTurnRate||3.8)*dt;
  car.angle+=Math.sign(diff)*Math.min(Math.abs(diff),maxStep);
+ return false;
+}
+function hasRoundedCorner(path,index){
+ if(!path[index-1]||!path[index]||!path[index+1])return false;
+ const ax=path[index].x-path[index-1].x,ay=path[index].y-path[index-1].y;
+ const bx=path[index+1].x-path[index].x,by=path[index+1].y-path[index].y;
+ const al=Math.hypot(ax,ay)||1,bl=Math.hypot(bx,by)||1;
+ const dot=(ax*bx+ay*by)/(al*bl),cross=(ax*by-ay*bx)/(al*bl);
+ return Math.abs(dot)<.22&&Math.abs(cross)>.78;
+}
+function sampleCarPose(car){
+ const i=car.i,A=car.path[i],B=car.path[i+1];
+ if(!A)return{x:0,y:0,angle:car.angle};
+ if(!B)return{x:A.x,y:A.y,angle:car.angle};
+ const dx=B.x-A.x,dy=B.y-A.y,len=Math.hypot(dx,dy)||1;
+ const ux=dx/len,uy=dy/len,t=Math.max(0,Math.min(1,car.t||0));
+ const radius=Math.min(.23,len*.24),C=car.path[i+2];
+ if(C&&hasRoundedCorner(car.path,i+1)){
+  const ex=C.x-B.x,ey=C.y-B.y,el=Math.hypot(ex,ey)||1,vx=ex/el,vy=ey/el;
+  if(t<=1-radius)return{x:A.x+ux*t,y:A.y+uy*t,angle:Math.atan2(uy,ux)};
+  const u=(t-(1-radius))/radius,q=1-u;
+  const p0x=B.x-ux*radius,p0y=B.y-uy*radius;
+  const p1x=B.x,p1y=B.y,p2x=B.x+vx*radius,p2y=B.y+vy*radius;
+  const x=q*q*p0x+2*q*u*p1x+u*u*p2x;
+  const y=q*q*p0y+2*q*u*p1y+u*u*p2y;
+  const tx=2*q*(p1x-p0x)+2*u*(p2x-p1x);
+  const ty=2*q*(p1y-p0y)+2*u*(p2y-p1y);
+  return{x,y,angle:Math.atan2(ty,tx)};
+ }
+ return{x:A.x+dx*t,y:A.y+dy*t,angle:Math.atan2(dy,dx)};
 }
 function finishDestinationStop(car){
- const last=car.path[car.path.length-1];
+ const last=car.path[car.path.length-1],before=car.path[car.path.length-2];
  if(!last)return;
  car.parkCell={x:last.x,y:last.y};
- const dest=buildings.find(b=>b.id===car.destId);
- let parkX=last.x,parkY=last.y;
- // Nudge the parking slot toward the destination facade, clear of the through-lane.
- if(dest){
-  if(last.y<dest.y)parkY+=.18;
-  else if(last.y>=dest.y+dest.h)parkY-=.18;
-  else if(last.x<dest.x)parkX+=.18;
-  else parkX-=.18;
- }
- car.parkX=parkX;car.parkY=parkY;car.x=parkX;car.y=parkY;
- car.parkAngle=car.angle;
- car.velocity=0;car.phase='park-align';car.phaseTimer=.22;car.state='parkAlign';
-}
-function collectDestinationPin(car){
- if(car.collected)return;
- const dest=buildings.find(b=>b.id===car.destId);
- if(dest&&dest.pins>0){dest.pins--;score+=10;if(dest.pins<=dest.cap)dest.warning=null}
- car.collected=true;
+ // Keep the parking position at the centre of its marked bay; no sudden side-step.
+ car.parkX=last.x;car.parkY=last.y;car.x=last.x;car.y=last.y;
+ car.parkAngle=before?Math.atan2(last.y-before.y,last.x-before.x):car.angle;
+ car.velocity=0;car.phase='park-align';car.state='parkAlign';
 }
 function beginExitTurn(car){
  car.state='exitTurn';car.phase='exit-turn';car.phaseTimer=0;
- car.turnStartAngle=car.angle;car.turnElapsed=0;car.turnDuration=Math.max(1.25,Math.PI*1.5/(car.maxTurnRate||3.8));
+ car.turnStartAngle=car.angle;car.turnElapsed=0;car.turnDuration=Math.max(1.25,Math.PI*1.5/(car.exitTurnRate||2.8));
  car.turnStartX=car.x;car.turnStartY=car.y;
  car.turnRadius=.085;
 }
@@ -329,9 +345,9 @@ function updateCars(dt){
   // Parking approach alignment: settle in the marked bay and align with the incoming lane.
   if(car.state==='parkAlign'){
    car.x=car.parkX;car.y=car.parkY;
-   steerVehicle(car,car.parkAngle,dt);
-   car.phaseTimer-=dt;
-   if(car.phaseTimer<=0){car.angle=car.parkAngle;car.state='idle';car.phase='collect';car.phaseTimer=.34}
+   if(steerVehicle(car,car.parkAngle,dt)){
+    car.state='idle';car.phase='collect';car.phaseTimer=.34;
+   }
    return;
   }
   // Brief stop for pin collection.
@@ -389,8 +405,8 @@ function updateCars(dt){
    car.phase='rerouted';
    return;
   }
-  const targetAngle=Math.atan2(next.y-cur.y,next.x-cur.x);
-  const angleDiff=angleDifference(targetAngle,car.angle);
+  const pose=sampleCarPose(car);
+  const targetAngle=pose.angle;
   steerVehicle(car,targetAngle,dt);
   const fast=motorwayBetween(cur,next);
   const following=car.path[car.i+2];
@@ -403,8 +419,11 @@ function updateCars(dt){
   const finalApproach=car.state==='outbound'&&car.i===car.path.length-2;
   if(finalApproach){
    car.phase='approach';
-   // Ease down on the final approach but keep a crawl speed to reach the parking bay.
-   targetSpeed=Math.min(targetSpeed,Math.max(.58,Math.sqrt(2*car.normalDecel*remaining)));
+   // Brake progressively so the car reaches the parking bay almost stopped.
+   targetSpeed=Math.min(targetSpeed,Math.sqrt(2*car.normalDecel*Math.max(0,remaining-.008)));
+   if(remaining<=.014&&car.velocity<=.38){
+    car.t=1;car.velocity=0;finishDestinationStop(car);return;
+   }
   }else car.phase='cruise';
   let leaderGap=Infinity;
   cars.forEach(other=>{
@@ -436,14 +455,14 @@ function updateCars(dt){
   // Constant-speed cruise, controlled acceleration, and stronger emergency braking.
   if(targetSpeed<car.velocity)car.velocity=Math.max(targetSpeed,car.velocity-braking*dt);
   else car.velocity=Math.min(targetSpeed,car.velocity+(car.accel||3.4)*dt);
-  if(blocked&&remaining<=car.stopBuffer+.006){car.velocity=0}
-  // Keep a following car behind its leader instead of allowing it to overlap.
-  if(leaderGap<car.stopBuffer&&car.velocity>0){
-   const sameEdge=car.path[car.i+1]&&cars.find(o=>o!==car&&o.path&&o.path[o.i]&&o.path[o.i].x===cur.x&&o.path[o.i].y===cur.y&&o.path[o.i+1]&&o.path[o.i+1].x===next.x&&o.path[o.i+1].y===next.y&&o.t>car.t);
-   if(sameEdge)car.t=Math.min(car.t,Math.max(0,sameEdge.t-car.stopBuffer));
-  }
+  // No one-frame speed snap or position clamp: braking distance controls the stop.
   car.t+=car.velocity*dt;
-  while(car.t>=1){car.t-=1;car.i++;if(!car.path[car.i+1])break}
+  while(car.t>=1){
+   const rounded=hasRoundedCorner(car.path,car.i+1);
+   car.t-=1;car.i++;
+   if(rounded)car.t+=.23;
+   if(!car.path[car.i+1])break;
+  }
   if(car.i>=car.path.length-1){
    if(car.state==='outbound')finishDestinationStop(car);
    else car.done=true;
@@ -710,15 +729,13 @@ function drawBuildings(){
 function drawCars(){
  cars.forEach(c=>{
   const a=c.path[c.i],b=c.path[c.i+1];if(!a)return;
-  let x=a.x,y=a.y;
   const special=['parkAlign','idle','exitTurn','merge'].includes(c.state);
+  let x,y;
   if(special){x=c.x??a.x;y=c.y??a.y}
-  else if(b){x=a.x+(b.x-a.x)*c.t;y=a.y+(b.y-a.y)*c.t}
-  const px=ox+(x+.5)*cell,py=oy+(y+.5)*cell;
-  const ang=c.angle;
+  else{const pose=sampleCarPose(c);x=pose.x;y=pose.y}
+  const px=ox+(x+.5)*cell,py=oy+(y+.5)*cell,ang=c.angle;
   ctx.save();
-  // Lane offset follows the smoothed vehicle heading, avoiding a sideways snap at corners.
-  if(!special){ctx.translate(px-Math.sin(ang)*cell*.115,py+Math.cos(ang)*cell*.115)}
+  if(!special)ctx.translate(px-Math.sin(ang)*cell*.115,py+Math.cos(ang)*cell*.115);
   else ctx.translate(px,py);
   ctx.rotate(ang);
   const length=cell*.40,width=cell*.18;
