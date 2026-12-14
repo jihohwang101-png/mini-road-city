@@ -170,10 +170,11 @@ function neighbors(p){
 }
 function occupiedCell(x,y,ignore){
  return cars.some(c=>{
-  if(c===ignore||c.done||c.state==='parked'||!c.path||!c.path[c.i])return false;
-  const cur=c.path[c.i];
-  if(cur.x===x&&cur.y===y)return true;
-  if(c.t>.12&&c.path[c.i+1]&&c.path[c.i+1].x===x&&c.path[c.i+1].y===y)return true;
+  if(c===ignore||c.done||c.state==='parked'||c.state==='turning'||!c.path||!c.path[c.i])return false;
+  const cur=c.path[c.i],next=c.path[c.i+1];
+  // Only reserve a tile when the other vehicle is stopped there or almost entering it.
+  if(cur.x===x&&cur.y===y&&c.velocity<.16)return true;
+  if(next&&next.x===x&&next.y===y&&c.t>.78)return true;
   return false;
  });
 }
@@ -236,7 +237,7 @@ function spawnCar(home,dest){
  if(!path||path.length<2)return false;
  const first=path[0],second=path[1];
  const initialAngle=Math.atan2(second.y-first.y,second.x-first.x);
- const c={id:nextId++,homeId:home.id,destId:dest.id,color:home.color,colorIndex:home.colorIndex,path,i:0,t:0,angle:initialAngle,baseSpeed:2.15,motorwaySpeed:4.2,turnSpeed:3.6,followDistance:.72,velocity:0,state:'outbound',parkTimer:0,done:false};
+ const c={id:nextId++,homeId:home.id,destId:dest.id,color:home.color,colorIndex:home.colorIndex,path,i:0,t:0,angle:initialAngle,baseSpeed:2.15,motorwaySpeed:4.2,turnSpeed:3.6,followDistance:.72,velocity:0,waitTimer:0,state:'outbound',parkTimer:0,done:false};
  cars.push(c);return true;
 }
 function spawnExtraPair(){
@@ -325,7 +326,12 @@ function updateCars(dt){
    if(op.x===next.x&&op.y===next.y)gap=Math.min(gap,Math.max(0,other.t-car.t)*.9);
    else if(on&&on.x===next.x&&on.y===next.y)gap=Math.min(gap,Math.max(0,1-car.t+other.t)*.9);
   });
-  const closeAhead=gap<car.followDistance,blocked=occupiedCell(next.x,next.y,car)||!isSignalAllowed(car,next);
+  const closeAhead=gap<car.followDistance;
+  const cellBlocked=occupiedCell(next.x,next.y,car);
+  const signalBlocked=!isSignalAllowed(car,next);
+  const blocked=signalBlocked||(cellBlocked&&car.waitTimer<1.1);
+  if(cellBlocked)car.waitTimer=(car.waitTimer||0)+dt;else car.waitTimer=0;
+  // A brief deadlock escape: after waiting, let the vehicle enter if the signal permits.
   let targetSpeed=blocked?0:maxSpeed;
   if(closeAhead)targetSpeed=Math.min(targetSpeed,maxSpeed*Math.max(0,(gap-.12)/car.followDistance));
   car.velocity+=(targetSpeed-car.velocity)*Math.min(1,dt*(blocked?9:4.2));
